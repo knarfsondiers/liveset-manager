@@ -18,7 +18,8 @@ Player.armed = nil       -- index of the section waiting to start
 Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
-Player.mute_timing = "immediate"  -- or "bar": mutes land on the next bar / pattern switch
+Player.mute_quantize = 1   -- beats: mutes land on the next beat (4 = bar, 0 = at once)
+local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
 Player.on_change = function() end
 Player.log = function(msg) print("liveset: " .. msg) end
 
@@ -26,7 +27,7 @@ Player.log = function(msg) print("liveset: " .. msg) end
 
 function Player.load_settings()
   local s = json.read(DATA .. "settings.json") or {}
-  Player.mute_timing = s.mute_timing or "immediate"
+  Player.mute_quantize = tonumber(s.mute_quantize) or 1
 end
 
 function Player.load_devices()
@@ -243,16 +244,22 @@ function Player.launch(i)
       end
     end
   end
-  -- mutes at once (default): a device's global mute survives its pattern switch.
-  -- Parameters wait for the switch only on devices whose pattern changes (kit reload).
-  if Player.running and Player.mute_timing ~= "bar" then
-    for _, id in ipairs(song_devices()) do
-      Player.apply_mutes(id, sec)
-      if not Player.pending[id] then Player.apply_params(id, sec) end
-    end
-    if not waiting then return finish(i) end
-  end
   Player.on_change()
+
+  -- mutes on the next beat (default): a device's global mute survives its pattern
+  -- switch. Parameters wait for the switch only where the pattern changes (kit reload).
+  if Player.running and Player.mute_quantize < 4 then
+    clock.run(function()
+      if Player.mute_quantize > 0 then clock.sync(Player.mute_quantize, -LEAD) end
+      if Player.armed ~= i then return end
+      for _, id in ipairs(song_devices()) do
+        Player.apply_mutes(id, sec)
+        if not Player.pending[id] then Player.apply_params(id, sec) end
+      end
+      if not waiting then finish(i) end
+    end)
+    if not waiting then return end
+  end
 
   if not Player.running then
     -- stopped: the device switches at once; let it reload its kit before the CCs
@@ -267,7 +274,7 @@ function Player.launch(i)
   if not waiting then
     -- same patterns everywhere: switch at the next bar
     clock.run(function()
-      clock.sync(4)
+      clock.sync(4, -LEAD)
       if Player.armed ~= i then return end
       for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
       finish(i)
@@ -295,9 +302,12 @@ function Player.on_echo(id, pc)
   local sec = Player.song.sections[i]
   Player.pending[id] = nil
   clock.run(function()
-    clock.sync(1)
+    clock.sync(1, -LEAD)
     if Player.armed ~= i then return end
-    Player.apply_device(id, sec)
+    Player.apply_mutes(id, sec)
+    -- parameters after the switch, once the device has reloaded its kit
+    clock.sleep(clock.get_beat_sec() * LEAD * 3)
+    Player.apply_params(id, sec)
     -- devices whose pattern does not change switch with the first echo
     for _, other in ipairs(song_devices()) do
       local want = sec.patterns and sec.patterns[other]
