@@ -5,8 +5,8 @@
 -- E1 page · E2 select
 -- K3 load / launch
 -- K2 back / cancel
--- transition page: E3 harmonic
--- or rhythmic, K3 next step
+-- transition page: K3 pick a song,
+-- then E2 + K3 move each device
 -- mix page: K3 cut a group,
 -- K2 learn a controller button
 --
@@ -21,7 +21,6 @@ local page = 1
 local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1 }
 local projects = {}
 local beat_blink = false
-local prefer_rhythmic = false   -- transition page: force a rhythmic transition
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
@@ -162,20 +161,27 @@ function redraw()
   if p == "transition" then
     local tr = Player.transition
     if tr then
-      header("> " .. tr.to.title, t(tr.kind))
-      for k, s in ipairs(tr.steps) do
+      header("> " .. tr.to.title, t(tr.harmonic and "tonal" or "rhythmic"))
+      local devs = Player.transition_devices()
+      sel.device = clamp(sel.device or 1, 1, math.max(1, #devs))
+      for k, id in ipairs(devs) do
         local y = 12 + k * 10
-        screen.level(k == tr.step and 15 or (k < tr.step and 3 or 6))
-        screen.move(0, y)
-        screen.text((k < tr.step and "x " or (k == tr.step and "> " or "  ")) .. t(s.key))
+        local moved = tr.moved[id]
+        if k == sel.device then
+          screen.level(15) screen.rect(0, y - 7, 128, 9) screen.fill() screen.level(0)
+        else
+          screen.level(moved and 3 or 8)
+        end
+        screen.move(2, y)
+        screen.text(id .. "  " .. (Player.devices[id].name or ""))
+        screen.move(126, y)
+        screen.text_right(moved and tr.to.title or (Player.song and Player.song.title or ""))
       end
-      screen.level(Player.cue and (beat_blink and 15 or 4) or 8)
+      screen.level(Player.cue and (beat_blink and 15 or 4) or 5)
       screen.move(0, 63)
-      if Player.cue then screen.text(t("armed"))
-      elseif tr.step < #tr.steps then screen.text(t("next_step"))
-      end
-      screen.move(128, 63)
+      screen.text(Player.cue and t("armed") or t("move"))
       screen.level(3)
+      screen.move(128, 63)
       screen.text_right(t("abort"))
     else
       header(t("transition"), Player.song and ((Player.song.camelot or "") .. " " .. (Player.song.bpm or "")) or "")
@@ -184,9 +190,7 @@ function redraw()
         screen.level(5) screen.move(0, 30) screen.text(t("no_targets"))
       else
         sel.transition = clamp(sel.transition, 1, #targets)
-        draw_list(targets, sel.transition, function(it)
-          return it.song.title
-        end, function(i)
+        draw_list(targets, sel.transition, function(it) return it.song.title end, function(i)
           local it = targets[i]
           return it.harmonic and (it.tempo and "*" or "~") or " "
         end, 20, 4)
@@ -195,9 +199,7 @@ function redraw()
         screen.move(0, 63)
         screen.text((it.song.camelot or "-") .. "  " .. (it.song.bpm or "") .. " bpm")
         screen.move(128, 63)
-        local kind = (it.harmonic and not prefer_rhythmic) and "tonal" or "rhythmic"
-        screen.level(it.harmonic and 12 or 4)
-        screen.text_right(t(kind) .. (it.harmonic and " E3" or ""))
+        screen.text_right(t("choose"))
       end
     end
   end
@@ -246,9 +248,11 @@ function enc(n, d)
     Player.refresh()
   elseif n == 2 then
     local p = PAGES[page]
-    sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
-  elseif n == 3 and PAGES[page] == "transition" and not Player.transition then
-    prefer_rhythmic = d < 0
+    if p == "transition" and Player.transition then
+      sel.device = clamp((sel.device or 1) + d, 1, math.max(1, #Player.transition_devices()))
+    else
+      sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
+    end
   end
   redraw()
 end
@@ -269,10 +273,11 @@ function key(n, z)
       Player.launch(sel.sections)
     elseif p == "transition" then
       if Player.transition then
-        Player.transition_step()
+        local id = Player.transition_devices()[sel.device or 1]
+        if id then Player.move_device(id) end
       else
         local it = transition_targets()[sel.transition]
-        if it then Player.transition_step(it.song, prefer_rhythmic and "rhythmic" or nil) end
+        if it then Player.start_transition(it.song) sel.device = 1 end
       end
     elseif p == "mix" then
       local g = Player.MIX[sel.mix]

@@ -493,94 +493,85 @@ local function entry_index(song)
   return 1
 end
 
--- The steps from what is playing now to song B.
--- Tonal (compatible keys): the device carrying most of A's tonal parts keeps
--- playing A while the others switch to B with B's tonal parts muted (A's melody
--- over B's groove), then everything moves to B.
--- Rhythmic: A's tonal parts drop out, B comes in without its tonal parts, then
--- B's tonal parts join. Tonal falls back to rhythmic when A has no tonal part
--- playing or B lives on that single device.
-function Player.plan_transition(B, prefer)
-  local A = Player.song
-  local e = entry_index(B)
-  local b_devices = song_devices(B)
-  local a_live = Player.live
-
-  local function b_state(id, extra)
-    local st = Player.section_state(B, e, id, extra)
-    st.pattern = section_pattern(B, e, id)
-    return st
-  end
-  local function all_muted(id, st)
-    local m = {}
-    for _, tr in ipairs(st.tracks) do m[tr.id] = true end
-    return { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
-  end
-
-  local function a_tonal_count(id)
-    local st, n = a_live[id], 0
-    if not st then return 0 end
-    for _, tr in ipairs(st.tracks) do
-      if not_rhythmic(tr) and not st.muted[tr.id] then n = n + 1 end
-    end
-    return n
-  end
-
-  -- the device carrying the most of A's tonal parts keeps playing A; the others
-  -- switch to B's groove first (A's tonal parts on them drop out with the switch)
-  local keep, best = nil, 0
-  for id in pairs(a_live) do
-    local n = a_tonal_count(id)
-    if n > best then keep, best = id, n end
-  end
-  local kind = (A and Player.harmonic(A.camelot, B.camelot)) and "tonal" or "rhythmic"
-  if prefer == "rhythmic" then kind = "rhythmic" end
-  local free = {}
-  for _, id in ipairs(b_devices) do if id ~= keep then free[#free + 1] = id end end
-  if kind == "tonal" and (not keep or #free == 0) then kind = "rhythmic" end
-
-  local steps = {}
-  local final = {}
-  for _, id in ipairs(b_devices) do final[id] = b_state(id) end
-  for id, st in pairs(a_live) do if not final[id] then final[id] = all_muted(id, st) end end
-
-  if kind == "tonal" then
-    local s1 = {}
-    for _, id in ipairs(free) do s1[id] = b_state(id, not_rhythmic) end
-    steps = { { key = "t_groove", states = s1 }, { key = "t_all", states = final } }
-  else
-    local s1, s2 = {}, {}
-    for id, st in pairs(a_live) do
-      local m = {}
-      for k, v in pairs(st.muted) do m[k] = v end
-      for _, tr in ipairs(st.tracks) do if not_rhythmic(tr) then m[tr.id] = true end end
-      s1[id] = { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
-    end
-    for _, id in ipairs(b_devices) do s2[id] = b_state(id, not_rhythmic) end
-    for id, st in pairs(a_live) do if not s2[id] then s2[id] = all_muted(id, st) end end
-    steps = { { key = "r_strip", states = s1 }, { key = "r_groove", states = s2 }, { key = "r_all", states = final } }
-  end
-  return { to = B, kind = kind, steps = steps, step = 0, entry = e }
-end
-
+-- A transition moves the devices to song B one at a time, in the order the player
+-- chooses (moving the drum machine = a rhythmic transition, moving the synth = a
+-- harmonic one). When the keys don't match (Camelot) and a device still plays A's
+-- tonal parts, B's tonal parts stay muted on the devices already moved; they come
+-- in once every device has moved. The last move lands the whole of B.
 Player.transition = nil
 
--- start a transition, or play its next step
-function Player.transition_step(B, prefer)
-  Player.load_settings()
-  Player.refresh()
-  if not Player.transition then
-    if not B then return end
-    Player.transition = Player.plan_transition(B, prefer)
-  end
+function Player.start_transition(B)
+  Player.transition = { to = B, entry = entry_index(B), moved = {},
+    harmonic = Player.song and Player.harmonic(Player.song.camelot, B.camelot) or false }
+end
+
+function Player.transition_devices()
   local tr = Player.transition
-  if Player.cue then return end          -- previous step still landing
-  tr.step = tr.step + 1
-  local s = tr.steps[tr.step]
-  if not s then return end
-  local last = tr.step == #tr.steps
-  Player.play(s.states, function()
-    if last then
+  if not tr then return {} end
+  local seen, out = {}, {}
+  for _, id in ipairs(song_devices(tr.to)) do seen[id] = true end
+  for id in pairs(Player.live) do seen[id] = true end
+  for _, id in ipairs(Player.order) do if seen[id] then out[#out + 1] = id end end
+  return out
+end
+
+local function b_state(tr, id, extra)
+  local st = Player.section_state(tr.to, tr.entry, id, extra)
+  st.pattern = section_pattern(tr.to, tr.entry, id)
+  return st
+end
+
+local function a_tonal_left(tr)
+  for id, st in pairs(Player.live) do
+    if not tr.moved[id] and st.song ~= tr.to then
+      for _, t in ipairs(st.tracks) do
+        if not_rhythmic(t) and not st.muted[t.id] then return true end
+      end
+    end
+  end
+  return false
+end
+
+function Player.move_device(id)
+  Player.load_settings()
+  local tr = Player.transition
+  if not tr or tr.moved[id] or Player.cue then return end
+  tr.moved[id] = true
+  local b_devices = song_devices(tr.to)
+  local remaining = 0
+  for _, d in ipairs(b_devices) do if not tr.moved[d] then remaining = remaining + 1 end end
+
+  local states = {}
+  if remaining == 0 then
+    -- last move: all of B, and silence on devices B does not use
+    for _, d in ipairs(b_devices) do states[d] = b_state(tr, d) end
+    for d, st in pairs(Player.live) do
+      if not states[d] then
+        local m = {}
+        for _, t in ipairs(st.tracks) do m[t.id] = true end
+        states[d] = { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
+      end
+    end
+  else
+    local hold = (not tr.harmonic) and a_tonal_left(tr)
+    if Player.song and Player.song.tracks then
+      local uses = false
+      for _, d in ipairs(b_devices) do if d == id then uses = true end end
+      if uses then
+        states[id] = b_state(tr, id, hold and not_rhythmic or nil)
+      else
+        local st = Player.live[id]
+        if st then
+          local m = {}
+          for _, t in ipairs(st.tracks) do m[t.id] = true end
+          states[id] = { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
+        end
+      end
+    end
+  end
+  if not next(states) then return end
+  Player.play(states, function()
+    if remaining == 0 then
       Player.song, Player.current, Player.transition = tr.to, tr.entry, nil
     end
   end)
