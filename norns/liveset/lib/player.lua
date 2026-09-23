@@ -19,11 +19,10 @@ Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
 Player.MIX = { "kick", "bass", "drums", "instrument" }
-Player.mix = { kick = 1, bass = 1, drums = 1, instrument = 1 }   -- attenuation per group
-Player.controls = {}     -- "port name|ch|cc" -> { action = "mix", group = "kick" }
+Player.cut = { kick = false, bass = false, drums = false, instrument = false }  -- group cuts
+Player.controls = {}     -- "port name|ch|cc" -> { action = "cut", group = "kick" }
 Player.learning = nil    -- action waiting for a control to be moved
 Player.controllers = {}  -- connected controller ports
-Player.levels = {}       -- device -> pattern -> track -> level, learned from the devices
 Player.mute_quantize = 4   -- beats: mutes land on the next bar (1 = beat, 0 = at once)
 local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
 Player.on_change = function() end
@@ -42,43 +41,6 @@ function Player.save_setting(key, value)
   local s = json.read(DATA .. "settings.json") or {}
   s[key] = value
   json.write(DATA .. "settings.json", s)
-end
-
--- Devices can't be asked for their levels: we learn them when a level knob is
--- turned on the device (it echoes the level CC). Levels live in the kit, hence per pattern.
-function Player.load_levels()
-  Player.levels = json.read(DATA .. "levels.json") or {}
-end
-
-local levels_dirty = false
-local function save_levels_soon()
-  if levels_dirty then return end
-  levels_dirty = true
-  clock.run(function()
-    clock.sleep(2)
-    levels_dirty = false
-    json.write(DATA .. "levels.json", Player.levels)
-  end)
-end
-
-local function pattern_key(id) return Player.pattern_now[id] or "?" end
-
-function Player.known_level(id, track)
-  local byp = Player.levels[id] and Player.levels[id][pattern_key(id)]
-  return byp and byp[tostring(track)]
-end
-
-local last_sent = {}   -- "device|track" -> time we last sent it a level
-
-function Player.learn_level(id, track, value)
-  local t0 = last_sent[id .. "|" .. track]
-  if t0 and util.time() - t0 < 0.3 then return end   -- our own level coming back
-  Player.levels[id] = Player.levels[id] or {}
-  local k = pattern_key(id)
-  Player.levels[id][k] = Player.levels[id][k] or {}
-  Player.levels[id][k][tostring(track)] = value
-  save_levels_soon()
-  Player.on_change()
 end
 
 function Player.load_devices()
@@ -197,8 +159,6 @@ function Player.connect()
         end
         if msg.type == "program_change" and d.pattern and msg.ch == d.pattern.channel then
           Player.on_echo(id, msg.val)
-        elseif msg.type == "cc" and d.level and msg.cc == d.level.cc and d.addressing == "channel_per_track" then
-          Player.learn_level(id, msg.ch, msg.val)
         end
       end
     end
@@ -274,7 +234,7 @@ function Player.apply_mutes(id, sec)
   local muted = sec.muted or {}
   for _, tr in ipairs(song.tracks) do
     if tr.device == id and d.mute and d.mute.mode == "cc" then
-      local v = muted[tr.id] and d.mute.muted or d.mute.unmuted
+      local v = (muted[tr.id] or Player.cut[tr.mix]) and d.mute.muted or d.mute.unmuted
       send_cc(d, track_channel(d, tr.track), d.mute.cc, v)
     end
   end
@@ -292,45 +252,27 @@ function Player.apply_params(id, sec)
       end
     end
   end
-  Player.apply_mix(id)
 end
 
--- mix groups scale each track from the level learned from the device (never an
--- absolute default: the mix is made on the devices). Tracks with no learned level
--- are left alone. `force` also sends groups at 100 % (to restore a level).
-function Player.apply_mix(id, group, force)
-  local d = Player.devices[id]
+-- group cuts: a cut group is muted on every device, on top of the section's mutes.
+-- Levels are never touched: the mix stays the one made on the devices.
+function Player.set_cut(group, on)
+  Player.cut[group] = on and true or false
   local song = Player.song
-  if not (d and song and d.level and d.level.mode == "cc") then return end
-  for _, tr in ipairs(song.tracks) do
-    if tr.device == id and (not group or tr.mix == group) then
-      local att = Player.mix[tr.mix] or 1
-      local ref = Player.known_level(id, tr.track)
-      if ref and (force or att < 1) then
-        last_sent[id .. "|" .. tr.track] = util.time()
-        send_cc(d, track_channel(d, tr.track), d.level.cc, util.clamp(math.floor(ref * att + 0.5), 0, 127))
+  if song then
+    local sec = Player.current and song.sections[Player.current] or { muted = {} }
+    for _, id in ipairs(Player.order) do
+      local d = Player.devices[id]
+      if d.midi and d.mute and d.mute.mode == "cc" then
+        for _, tr in ipairs(song.tracks) do
+          if tr.device == id and tr.mix == group then
+            local muted = Player.cut[group] or (sec.muted or {})[tr.id]
+            send_cc(d, track_channel(d, tr.track), d.mute.cc, muted and d.mute.muted or d.mute.unmuted)
+          end
+        end
       end
     end
   end
-end
-
--- how many tracks of a group have a learned level, for the MIX page
-function Player.mix_known(group)
-  local known, total = 0, 0
-  if not Player.song then return 0, 0 end
-  for _, tr in ipairs(Player.song.tracks) do
-    if tr.mix == group then
-      total = total + 1
-      if Player.known_level(tr.device, tr.track) then known = known + 1 end
-    end
-  end
-  return known, total
-end
-
-function Player.set_mix(group, value)
-  Player.mix[group] = util.clamp(value, 0, 1)
-  if not Player.song then return end
-  for _, id in ipairs(Player.order) do Player.apply_mix(id, group, true) end
   Player.on_change()
 end
 
@@ -347,7 +289,12 @@ function Player.on_control(port, ch, cc, val)
     return
   end
   local a = Player.controls[key]
-  if a and a.action == "mix" then Player.set_mix(a.group, val / 127) end
+  -- high = cut, low = plays: a momentary button cuts while held, a latching
+  -- button toggles, an encoder cuts past half-way
+  if a and a.action == "cut" then
+    local on = val >= 64
+    if on ~= Player.cut[a.group] then Player.set_cut(a.group, on) end
+  end
 end
 
 function Player.control_for(action, group)

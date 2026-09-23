@@ -5,8 +5,8 @@
 -- E1 page · E2 select
 -- K3 load / launch
 -- K2 back / cancel
--- mix page: E3 level,
--- K3 learn a controller
+-- mix page: K3 cut a group,
+-- K2 learn a controller button
 --
 -- edit the set in a browser:
 -- http://norns.local:8080
@@ -143,20 +143,28 @@ function redraw()
   if p == "mix" then
     header(t("mix"), Player.learning and t("learn") or "")
     for k, g in ipairs(Player.MIX) do
-      local x = (k - 1) * 32 + 2
-      local v = Player.mix[g]
+      local x = (k - 1) * 32
+      local cut = Player.cut[g]
       local selected = (k == sel.mix)
-      screen.level(selected and 15 or 4)
-      screen.rect(x + 8, 15, 12, 34)
-      screen.stroke()
-      screen.rect(x + 8, 15 + 34 * (1 - v), 12, 34 * v)
-      screen.fill()
-      screen.move(x + 14, 56)
+      screen.level(cut and 2 or (selected and 15 or 8))
+      if cut then
+        screen.rect(x + 3, 16, 26, 26)
+        screen.stroke()
+      else
+        screen.rect(x + 3, 16, 26, 26)
+        screen.fill()
+      end
+      screen.level(selected and 15 or 5)
+      screen.move(x + 16, 52)
       screen.text_center(t("mix_" .. g))
-      screen.level(selected and 8 or 2)
-      screen.move(x + 14, 63)
-      local known, total = Player.mix_known(g)
-      screen.text_center(math.floor(v * 100 + 0.5) .. (known < total and (" " .. known .. "/" .. total) or ""))
+      if selected then
+        screen.move(x + 4, 56)
+        screen.line(x + 28, 56)
+        screen.stroke()
+      end
+      screen.level(3)
+      screen.move(x + 16, 63)
+      screen.text_center(cut and t("cut") or "")
     end
     if Player.learning then
       screen.level(15)
@@ -177,9 +185,6 @@ function enc(n, d)
   elseif n == 2 then
     local p = PAGES[page]
     sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
-  elseif n == 3 and PAGES[page] == "mix" then
-    local g = Player.MIX[sel.mix]
-    Player.set_mix(g, Player.mix[g] + d / 100)
   end
   redraw()
 end
@@ -199,11 +204,13 @@ function key(n, z)
     elseif p == "sections" and #list_for("sections") > 0 then
       Player.launch(sel.sections)
     elseif p == "mix" then
-      Player.learning = { action = "mix", group = Player.MIX[sel.mix] }
+      local g = Player.MIX[sel.mix]
+      Player.set_cut(g, not Player.cut[g])
     end
   elseif n == 2 then
-    if p == "mix" and Player.learning then
-      Player.learning = nil
+    if p == "mix" then
+      if Player.learning then Player.learning = nil
+      else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
     elseif p == "sections" and Player.armed then
       Player.cancel()
     else
@@ -218,7 +225,6 @@ function init()
   Player.on_change = function() redraw() end
   Player.load_settings()
   Player.load_devices()
-  Player.load_levels()
 
   -- PARAMS menu, kept in sync with the web editor's settings page
   local QUANT = { 0, 1, 4, 8, 16 }
