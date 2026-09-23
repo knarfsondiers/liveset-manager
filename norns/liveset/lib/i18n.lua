@@ -9,12 +9,14 @@ local STRINGS = {
     no_projects = "no project yet", open_editor = "edit at norns.local:8080",
     no_songs = "no song in project", no_sections = "no section",
     armed = "waiting", stopped = "stopped", load = "K3 load", launch = "K3 launch",
+    p_quantize = "mutes land", q0 = "at once", q1 = "next beat", q4 = "next bar", q8 = "every 2 bars", q16 = "every 4 bars",
   },
   fr = {
     projects = "PROJETS", songs = "MORCEAUX", sections = "SECTIONS",
     no_projects = "aucun projet", open_editor = "editer: norns.local:8080",
     no_songs = "aucun morceau", no_sections = "aucune section",
     armed = "en attente", stopped = "arret", load = "K3 charger", launch = "K3 lancer",
+    p_quantize = "mutes", q0 = "tout de suite", q1 = "temps suivant", q4 = "mesure suiv.", q8 = "toutes 2 mes.", q16 = "toutes 4 mes.",
   },
 }
 

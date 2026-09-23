@@ -101,6 +101,15 @@ window.I18N = {
     "nature.tonal": "Tonal",
     "nature.texture": "Texture (samples, FX)",
 
+    "settings.title": "Settings",
+    "settings.intro": "These settings apply to every project on this norns.",
+    "settings.quantize": "When mutes land after you launch a section",
+    "settings.quantize.0": "At once",
+    "settings.quantize.1": "On the next beat",
+    "settings.quantize.4": "On the next bar",
+    "settings.quantize.8": "On the next 2-bar boundary",
+    "settings.quantize.16": "On the next 4-bar boundary",
+    "settings.quantize.help": "Mutes are sent a hair before the beat so the first hit is already muted. Pattern changes still follow each device's own switch.",
     "btn.done": "Done",
     "btn.cancel": "Cancel",
 
@@ -212,6 +221,15 @@ window.I18N = {
     "nature.tonal": "Tonale",
     "nature.texture": "Texture (samples, effets)",
 
+    "settings.title": "Réglages",
+    "settings.intro": "Ces réglages valent pour tous les projets de ce norns.",
+    "settings.quantize": "Quand tombent les mutes après avoir lancé une section",
+    "settings.quantize.0": "Tout de suite",
+    "settings.quantize.1": "Au temps suivant",
+    "settings.quantize.4": "À la mesure suivante",
+    "settings.quantize.8": "Toutes les 2 mesures",
+    "settings.quantize.16": "Toutes les 4 mesures",
+    "settings.quantize.help": "Les mutes partent un poil avant le temps pour que le premier coup soit déjà coupé. Les changements de pattern suivent toujours la bascule de chaque machine.",
     "btn.done": "OK",
     "btn.cancel": "Annuler",
 

@@ -163,6 +163,7 @@ function noteField(label, value, onInput) {
 // ---------- routing ----------
 function route() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (parts[0] === "settings") return { view: "settings" };
   if (parts[0] === "p" && parts.length >= 3) return { view: parts[3] === "s" ? "song" : "project", c: parts[1], p: parts[2], song: parts[4] };
   return { view: "projects" };
 }
@@ -171,6 +172,10 @@ const link = { project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeU
 
 async function load() {
   const r = route();
+  if (r.view === "settings") {
+    if (S.dirty) await flush();
+    return viewSettings();
+  }
   if (r.view === "projects") {
     if (S.dirty) await flush();
     S.project = null; S.key = null; S.conflict = false;
@@ -573,6 +578,34 @@ function editSection(song, i) {
   });
 }
 
+// ---------- view: settings ----------
+const QUANTIZE = [0, 1, 4, 8, 16];   // beats
+async function viewSettings() {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("settings.title") }]);
+  setSave("");
+  let cur = {};
+  try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
+  const q0 = cur.mute_quantize ?? 4;
+  async function save(patch) {
+    setSave("saving");
+    try {
+      const now = await api("GET", "settings");
+      await api("PUT", "settings", { ...now, ...patch });
+      setSave("saved");
+    } catch (e) { setSave("failed"); }
+  }
+  mount(
+    h("h1", { class: "page-title" }, t("settings.title")),
+    h("p", { class: "sub" }, t("settings.intro")),
+    h("div", { class: "plate settings" },
+      h("label", { class: "field" }, h("span", {}, t("settings.quantize")),
+        h("select", { onchange: (e) => save({ mute_quantize: +e.target.value }) },
+          QUANTIZE.map((b) => h("option", { value: b, selected: b === q0 }, t("settings.quantize." + b))))),
+      h("p", { class: "hint", style: "margin:0" }, t("settings.quantize.help")),
+    ),
+  );
+}
+
 // ---------- start ----------
 async function start() {
   try {
@@ -580,11 +613,13 @@ async function start() {
     S.lang = settings.language || "en";
   } catch (e) { /* default */ }
   document.documentElement.lang = S.lang;
+  document.getElementById("settings-link").textContent = t("settings.title");
   const langSel = document.getElementById("lang");
   langSel.value = S.lang;
   langSel.addEventListener("change", async (e) => {
     S.lang = e.target.value;
     document.documentElement.lang = S.lang;
+    document.getElementById("settings-link").textContent = t("settings.title");
     try {
       const cur = await api("GET", "settings");
       await api("PUT", "settings", { ...cur, language: S.lang });

@@ -18,7 +18,7 @@ Player.armed = nil       -- index of the section waiting to start
 Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
-Player.mute_quantize = 1   -- beats: mutes land on the next beat (4 = bar, 0 = at once)
+Player.mute_quantize = 4   -- beats: mutes land on the next bar (1 = beat, 0 = at once)
 local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
 Player.on_change = function() end
 Player.log = function(msg) print("liveset: " .. msg) end
@@ -27,7 +27,14 @@ Player.log = function(msg) print("liveset: " .. msg) end
 
 function Player.load_settings()
   local s = json.read(DATA .. "settings.json") or {}
-  Player.mute_quantize = tonumber(s.mute_quantize) or 1
+  Player.mute_quantize = tonumber(s.mute_quantize) or 4
+end
+
+-- merge-write, so the web editor's settings (language…) are kept
+function Player.save_setting(key, value)
+  local s = json.read(DATA .. "settings.json") or {}
+  s[key] = value
+  json.write(DATA .. "settings.json", s)
 end
 
 function Player.load_devices()
@@ -225,6 +232,7 @@ function Player.launch(i)
   local song = Player.song
   if not song or not song.sections[i] then return end
   local sec = song.sections[i]
+  Player.load_settings()          -- picks up changes made in the web editor
   Player.armed, Player.pending = i, {}
 
   local waiting = false
@@ -246,21 +254,6 @@ function Player.launch(i)
   end
   Player.on_change()
 
-  -- mutes on the next beat (default): a device's global mute survives its pattern
-  -- switch. Parameters wait for the switch only where the pattern changes (kit reload).
-  if Player.running and Player.mute_quantize < 4 then
-    clock.run(function()
-      if Player.mute_quantize > 0 then clock.sync(Player.mute_quantize, -LEAD) end
-      if Player.armed ~= i then return end
-      for _, id in ipairs(song_devices()) do
-        Player.apply_mutes(id, sec)
-        if not Player.pending[id] then Player.apply_params(id, sec) end
-      end
-      if not waiting then finish(i) end
-    end)
-    if not waiting then return end
-  end
-
   if not Player.running then
     -- stopped: the device switches at once; let it reload its kit before the CCs
     clock.run(function()
@@ -271,15 +264,20 @@ function Player.launch(i)
     return
   end
 
-  if not waiting then
-    -- same patterns everywhere: switch at the next bar
+  -- mutes on the quantize grid (default: next bar), one tick early. A device's global
+  -- mute survives its pattern switch; parameters wait for the switch only where the
+  -- pattern changes (kit reload) — those devices get everything again on their echo.
+  do
     clock.run(function()
-      clock.sync(4, -LEAD)
+      if Player.mute_quantize > 0 then clock.sync(Player.mute_quantize, -LEAD) end
       if Player.armed ~= i then return end
-      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
-      finish(i)
+      for _, id in ipairs(song_devices()) do
+        Player.apply_mutes(id, sec)
+        if not Player.pending[id] then Player.apply_params(id, sec) end
+      end
+      if not waiting then finish(i) end
     end)
-    return
+    if not waiting then return end
   end
 
   -- safety net: never wait forever for an echo

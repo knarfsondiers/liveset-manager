@@ -95,6 +95,39 @@ function json.decode(s)
   return v
 end
 
+-- encoder for the small tables the script writes (settings)
+local function encode(v)
+  local ty = type(v)
+  if ty == "nil" then return "null"
+  elseif ty == "boolean" or ty == "number" then return tostring(v)
+  elseif ty == "string" then
+    return '"' .. v:gsub('[%c"\\]', function(c)
+      return ({ ['"'] = '\\"', ['\\'] = '\\\\', ['\n'] = '\\n', ['\t'] = '\\t' })[c]
+        or string.format("\\u%04x", c:byte())
+    end) .. '"'
+  elseif ty == "table" then
+    if #v > 0 or next(v) == nil then
+      local out = {}
+      for _, x in ipairs(v) do out[#out + 1] = encode(x) end
+      return "[" .. table.concat(out, ",") .. "]"
+    end
+    local out = {}
+    for k, x in pairs(v) do out[#out + 1] = encode(tostring(k)) .. ":" .. encode(x) end
+    return "{" .. table.concat(out, ",") .. "}"
+  end
+  error("json: cannot encode " .. ty)
+end
+json.encode = encode
+
+function json.write(path, v)
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "w")
+  if not f then return false end
+  f:write(encode(v))
+  f:close()
+  return os.rename(tmp, path)
+end
+
 function json.read(path)
   local f = io.open(path, "r")
   if not f then return nil end

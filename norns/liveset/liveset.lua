@@ -180,6 +180,18 @@ function init()
   Player.on_change = function() redraw() end
   Player.load_settings()
   Player.load_devices()
+
+  -- PARAMS menu, kept in sync with the web editor's settings page
+  local QUANT = { 0, 1, 4, 8, 16 }
+  local cur = 3
+  for k, b in ipairs(QUANT) do if b == Player.mute_quantize then cur = k end end
+  params:add_separator("liveset", "liveset")
+  params:add_option("liveset_mute_quantize", t("p_quantize"), { t("q0"), t("q1"), t("q4"), t("q8"), t("q16") }, cur)
+  params:set_action("liveset_mute_quantize", function(k)
+    Player.mute_quantize = QUANT[k]
+    Player.save_setting("mute_quantize", QUANT[k])
+  end)
+  params:set_save("liveset_mute_quantize", false)   -- settings.json is the source of truth
   Player.connect()
   projects = Player.list_projects()
 

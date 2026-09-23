@@ -77,6 +77,9 @@ a { color: inherit; }
 .save.saving::before { background: var(--bass); }
 .save.error { color: var(--danger); }
 .save.error::before { background: var(--danger); }
+.settings-link { font-size: 14px; color: var(--ink-soft); text-decoration: none; white-space: nowrap; }
+.settings-link:hover { color: var(--ink); }
+.settings { padding: 18px; display: grid; gap: 10px; max-width: 520px; }
 .lang { background: none; border: 1px solid var(--plate-edge); border-radius: 4px; padding: 2px 4px; font-size: 14px; }
 
 main { padding: 24px 20px 64px; max-width: 1400px; margin: 0 auto; }
