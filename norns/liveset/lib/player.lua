@@ -18,6 +18,11 @@ Player.armed = nil       -- index of the section waiting to start
 Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
+Player.MIX = { "kick", "bass", "drums", "instrument" }
+Player.mix = { kick = 1, bass = 1, drums = 1, instrument = 1 }   -- attenuation per group
+Player.controls = {}     -- "port name|ch|cc" -> { action = "mix", group = "kick" }
+Player.learning = nil    -- action waiting for a control to be moved
+Player.controllers = {}  -- connected controller ports
 Player.mute_quantize = 4   -- beats: mutes land on the next bar (1 = beat, 0 = at once)
 local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
 Player.on_change = function() end
@@ -28,6 +33,7 @@ Player.log = function(msg) print("liveset: " .. msg) end
 function Player.load_settings()
   local s = json.read(DATA .. "settings.json") or {}
   Player.mute_quantize = tonumber(s.mute_quantize) or 4
+  Player.controls = s.controls or {}
 end
 
 -- merge-write, so the web editor's settings (language…) are kept
@@ -126,7 +132,7 @@ function Player.connect()
     d.midi, d.port = nil, nil
     for i = 1, 16 do
       local name = midi.vports[i].name or ""
-      if d.port_match and name:find(d.port_match, 1, true) then
+      if d.port_match and midi.vports[i].connected and name:find(d.port_match, 1, true) then
         d.port = i
         d.midi = midi.connect(i)
         break
@@ -155,6 +161,25 @@ function Player.connect()
           Player.on_echo(id, msg.val)
         end
       end
+    end
+  end
+
+  -- every other MIDI port is a potential controller (mappings are learned)
+  local taken = {}
+  for _, id in ipairs(Player.order) do
+    if Player.devices[id].port then taken[Player.devices[id].port] = true end
+  end
+  Player.controllers = {}
+  for i = 1, 16 do
+    local name = midi.vports[i].name or ""
+    if not taken[i] and midi.vports[i].connected and name ~= "" and name ~= "none" and not name:find("virtual", 1, true) then
+      local m = midi.connect(i)
+      Player.controllers[i] = name
+      m.event = function(data)
+        local msg = midi.to_msg(data)
+        if msg.type == "cc" then Player.on_control(name, msg.ch, msg.cc, msg.val) end
+      end
+      Player.log("controller on port " .. i .. ": " .. name)
     end
   end
 
@@ -225,6 +250,53 @@ function Player.apply_params(id, sec)
         local cc = d.params and d.params[p.param]
         send_cc(d, track_channel(d, tr.track), cc, math.floor(p.value or 0))
       end
+    end
+  end
+  Player.apply_mix(id)
+end
+
+-- mix groups: level = the track's reference level x its group attenuation
+function Player.apply_mix(id, group)
+  local d = Player.devices[id]
+  local song = Player.song
+  if not (d and song and d.level and d.level.mode == "cc") then return end
+  for _, tr in ipairs(song.tracks) do
+    if tr.device == id and (not group or tr.mix == group) then
+      local att = Player.mix[tr.mix] or 1
+      local v = math.floor((tonumber(tr.level) or 100) * att + 0.5)
+      send_cc(d, track_channel(d, tr.track), d.level.cc, util.clamp(v, 0, 127))
+    end
+  end
+end
+
+function Player.set_mix(group, value)
+  Player.mix[group] = util.clamp(value, 0, 1)
+  if not Player.song then return end
+  for _, id in ipairs(Player.order) do Player.apply_mix(id, group) end
+  Player.on_change()
+end
+
+function Player.on_control(port, ch, cc, val)
+  local key = port .. "|" .. ch .. "|" .. cc
+  if Player.learning then
+    for k, a in pairs(Player.controls) do            -- one control, one action
+      if a.action == Player.learning.action and a.group == Player.learning.group then Player.controls[k] = nil end
+    end
+    Player.controls[key] = Player.learning
+    Player.learning = nil
+    Player.save_setting("controls", Player.controls)
+    Player.on_change()
+    return
+  end
+  local a = Player.controls[key]
+  if a and a.action == "mix" then Player.set_mix(a.group, val / 127) end
+end
+
+function Player.control_for(action, group)
+  for k, a in pairs(Player.controls) do
+    if a.action == action and a.group == group then
+      local _, ch, cc = k:match("^(.*)|(%d+)|(%d+)$")
+      return "ch" .. ch .. " cc" .. cc
     end
   end
 end

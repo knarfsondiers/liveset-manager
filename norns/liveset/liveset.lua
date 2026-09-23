@@ -5,6 +5,8 @@
 -- E1 page · E2 select
 -- K3 load / launch
 -- K2 back / cancel
+-- mix page: E3 level,
+-- K3 learn a controller
 --
 -- edit the set in a browser:
 -- http://norns.local:8080
@@ -12,9 +14,9 @@
 local Player = include("liveset/lib/player")
 local t = include("liveset/lib/i18n")
 
-local PAGES = { "projects", "songs", "sections" }
+local PAGES = { "projects", "songs", "sections", "mix" }
 local page = 1
-local sel = { projects = 1, songs = 1, sections = 1 }
+local sel = { projects = 1, songs = 1, sections = 1, mix = 1 }
 local projects = {}
 local beat_blink = false
 
@@ -24,6 +26,7 @@ local function list_for(p)
   if p == "projects" then return projects end
   if p == "songs" then return Player.project and Player.project.songs or {} end
   if p == "sections" then return Player.song and Player.song.sections or {} end
+  if p == "mix" then return Player.MIX end
   return {}
 end
 
@@ -137,6 +140,32 @@ function redraw()
       end
     end
   end
+  if p == "mix" then
+    header(t("mix"), Player.learning and t("learn") or "")
+    for k, g in ipairs(Player.MIX) do
+      local x = (k - 1) * 32 + 2
+      local v = Player.mix[g]
+      local selected = (k == sel.mix)
+      screen.level(selected and 15 or 4)
+      screen.rect(x + 8, 15, 12, 34)
+      screen.stroke()
+      screen.rect(x + 8, 15 + 34 * (1 - v), 12, 34 * v)
+      screen.fill()
+      screen.move(x + 14, 56)
+      screen.text_center(t("mix_" .. g))
+      screen.level(selected and 8 or 2)
+      screen.move(x + 14, 63)
+      screen.text_center(math.floor(v * 100 + 0.5) .. "")
+    end
+    if Player.learning then
+      screen.level(15)
+      screen.rect(0, 22, 128, 20)
+      screen.fill()
+      screen.level(0)
+      screen.move(64, 35)
+      screen.text_center(t("learn_hint") .. " " .. t("mix_" .. Player.learning.group))
+    end
+  end
   screen.update()
 end
 
@@ -147,6 +176,9 @@ function enc(n, d)
   elseif n == 2 then
     local p = PAGES[page]
     sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
+  elseif n == 3 and PAGES[page] == "mix" then
+    local g = Player.MIX[sel.mix]
+    Player.set_mix(g, Player.mix[g] + d / 100)
   end
   redraw()
 end
@@ -165,9 +197,13 @@ function key(n, z)
       sel.sections, page = 1, 3
     elseif p == "sections" and #list_for("sections") > 0 then
       Player.launch(sel.sections)
+    elseif p == "mix" then
+      Player.learning = { action = "mix", group = Player.MIX[sel.mix] }
     end
   elseif n == 2 then
-    if p == "sections" and Player.armed then
+    if p == "mix" and Player.learning then
+      Player.learning = nil
+    elseif p == "sections" and Player.armed then
       Player.cancel()
     else
       page = clamp(page - 1, 1, #PAGES)
@@ -196,6 +232,21 @@ function init()
   Player.connect()
   projects = Player.list_projects()
 
+  -- devices re-plugged (or moved to other ports): reconnect by name
+  local reconnecting = false
+  local function reconnect()
+    if reconnecting then return end
+    reconnecting = true
+    clock.run(function()
+      clock.sleep(1)
+      Player.connect()
+      reconnecting = false
+      redraw()
+    end)
+  end
+  midi.add = reconnect
+  midi.remove = reconnect
+
   clock.transport.start = function() Player.running = true redraw() end
   clock.transport.stop = function() Player.running = false Player.cancel() redraw() end
 
@@ -220,6 +271,8 @@ function init()
 end
 
 function cleanup()
+  midi.add = function() end
+  midi.remove = function() end
   clock.transport.start = nil
   clock.transport.stop = nil
 end
