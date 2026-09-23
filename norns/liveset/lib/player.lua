@@ -225,50 +225,87 @@ local function track_channel(d, track)
   return d.channel
 end
 
--- every track of the song on this device gets an explicit state: a manual mute
--- never survives a section change
-function Player.apply_mutes(id, sec)
+-- A device "state": the tracks it carries (from whichever song it plays), which
+-- of them are muted, and the parameter snapshot. During a transition two devices
+-- can carry two different songs.
+
+local function device_tracks(song, id)
+  local out = {}
+  for _, tr in ipairs(song.tracks) do if tr.device == id then out[#out + 1] = tr end end
+  return out
+end
+
+local function song_devices(song)
+  local seen, out = {}, {}
+  for _, tr in ipairs(song.tracks) do seen[tr.device] = true end
+  for _, id in ipairs(Player.order) do if seen[id] then out[#out + 1] = id end end
+  return out
+end
+
+-- the pattern a section plays on a device: its own, or the last one set before it
+local function section_pattern(song, i, id)
+  for k = i, 1, -1 do
+    local p = song.sections[k].patterns and song.sections[k].patterns[id]
+    if p then return p end
+  end
+  for k = i + 1, #song.sections do
+    local p = song.sections[k].patterns and song.sections[k].patterns[id]
+    if p then return p end
+  end
+end
+
+function Player.section_state(song, i, id, extra_muted)
+  local sec = song.sections[i]
+  local muted = {}
+  for k, v in pairs(sec.muted or {}) do muted[k] = v end
+  if extra_muted then
+    for _, tr in ipairs(song.tracks) do if extra_muted(tr) then muted[tr.id] = true end end
+  end
+  return { song = song, tracks = device_tracks(song, id), muted = muted, params = sec.params or {},
+           pattern = (sec.patterns and sec.patterns[id]) or nil }
+end
+
+Player.live = {}   -- device id -> state currently applied
+
+-- every track a state carries gets an explicit mute state: a manual mute never
+-- survives a section change; group cuts are applied on top
+function Player.apply_mutes(id, st)
   local d = Player.devices[id]
-  local song = Player.song
-  if not (d and song) then return end
-  local muted = sec.muted or {}
-  for _, tr in ipairs(song.tracks) do
-    if tr.device == id and d.mute and d.mute.mode == "cc" then
-      local v = (muted[tr.id] or Player.cut[tr.mix]) and d.mute.muted or d.mute.unmuted
-      send_cc(d, track_channel(d, tr.track), d.mute.cc, v)
+  if not (d and st and d.mute and d.mute.mode == "cc") then return end
+  for _, tr in ipairs(st.tracks) do
+    local v = (st.muted[tr.id] or Player.cut[tr.mix]) and d.mute.muted or d.mute.unmuted
+    send_cc(d, track_channel(d, tr.track), d.mute.cc, v)
+  end
+end
+
+function Player.apply_params(id, st)
+  local d = Player.devices[id]
+  if not (d and st) then return end
+  for _, p in ipairs(st.params) do
+    for _, tr in ipairs(st.tracks) do
+      if tr.id == p.track then
+        send_cc(d, track_channel(d, tr.track), d.params and d.params[p.param], math.floor(p.value or 0))
+      end
     end
   end
 end
 
-function Player.apply_params(id, sec)
-  local d = Player.devices[id]
-  local song = Player.song
-  if not (d and song) then return end
-  for _, p in ipairs(sec.params or {}) do
-    for _, tr in ipairs(song.tracks) do
-      if tr.id == p.track and tr.device == id then
-        local cc = d.params and d.params[p.param]
-        send_cc(d, track_channel(d, tr.track), cc, math.floor(p.value or 0))
-      end
-    end
-  end
+function Player.apply_device(id, st)
+  Player.apply_mutes(id, st)
+  Player.apply_params(id, st)
 end
 
 -- group cuts: a cut group is muted on every device, on top of the section's mutes.
 -- Levels are never touched: the mix stays the one made on the devices.
 function Player.set_cut(group, on)
   Player.cut[group] = on and true or false
-  local song = Player.song
-  if song then
-    local sec = Player.current and song.sections[Player.current] or { muted = {} }
-    for _, id in ipairs(Player.order) do
-      local d = Player.devices[id]
-      if d.midi and d.mute and d.mute.mode == "cc" then
-        for _, tr in ipairs(song.tracks) do
-          if tr.device == id and tr.mix == group then
-            local muted = Player.cut[group] or (sec.muted or {})[tr.id]
-            send_cc(d, track_channel(d, tr.track), d.mute.cc, muted and d.mute.muted or d.mute.unmuted)
-          end
+  for id, st in pairs(Player.live) do
+    local d = Player.devices[id]
+    if d.midi and d.mute and d.mute.mode == "cc" then
+      for _, tr in ipairs(st.tracks) do
+        if tr.mix == group then
+          local muted = Player.cut[group] or st.muted[tr.id]
+          send_cc(d, track_channel(d, tr.track), d.mute.cc, muted and d.mute.muted or d.mute.unmuted)
         end
       end
     end
@@ -297,47 +334,33 @@ function Player.on_control(port, ch, cc, val)
   end
 end
 
-function Player.control_for(action, group)
-  for k, a in pairs(Player.controls) do
-    if a.action == action and a.group == group then
-      local _, ch, cc = k:match("^(.*)|(%d+)|(%d+)$")
-      return "ch" .. ch .. " cc" .. cc
-    end
-  end
-end
+-- ---------- cues: send a set of device states so they land on the switch ----------
 
-function Player.apply_device(id, sec)
-  Player.apply_mutes(id, sec)
-  Player.apply_params(id, sec)
-end
+Player.cue = nil   -- the cue waiting to land
 
-local function song_devices()
-  local seen, out = {}, {}
-  for _, tr in ipairs(Player.song.tracks) do
-    if not seen[tr.device] then seen[tr.device] = true end
-  end
-  for _, id in ipairs(Player.order) do if seen[id] then table.insert(out, id) end end
-  return out
-end
-
-local function finish(i)
-  Player.current, Player.armed, Player.pending = i, nil, {}
+local function land(cue)
+  for id, st in pairs(cue.states) do Player.live[id] = st end
+  Player.cue, Player.pending = nil, {}
+  if cue.done then cue.done() end
   Player.on_change()
 end
 
-function Player.launch(i)
-  Player.load_settings()          -- picks up changes made in the web editor
-  Player.refresh()
-  local song = Player.song
-  if not song or not song.sections[i] then return end
-  local sec = song.sections[i]
+local function clear_cuts()
+  for g in pairs(Player.cut) do Player.cut[g] = false end
+end
+
+-- states: device id -> state. done: called once everything has landed.
+-- A new section or song brings every group cut back in (the cuts are a live gesture).
+function Player.play(states, done)
+  clear_cuts()
+  local cue = { states = states, done = done, applied = {} }
+  Player.cue, Player.pending = cue, {}
   local q = Player.quantize()
-  Player.armed, Player.pending = i, {}
 
   local waiting = false
-  for _, id in ipairs(song_devices()) do
+  for id, st in pairs(states) do
     local d = Player.devices[id]
-    local want = sec.patterns and sec.patterns[id]
+    local want = st.pattern
     if want and want ~= Player.pattern_now[id] and d.midi and d.pattern and d.pattern.mode == "program_change" then
       local pc = pattern_to_pc(d, want)
       if pc then
@@ -354,11 +377,11 @@ function Player.launch(i)
   Player.on_change()
 
   if not Player.running then
-    -- stopped: the device switches at once; let it reload its kit before the CCs
+    -- stopped: devices switch at once; let them reload their kit before the CCs
     clock.run(function()
       clock.sleep(0.15)
-      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
-      finish(i)
+      for id, st in pairs(states) do Player.apply_device(id, st) end
+      land(cue)
     end)
     return
   end
@@ -366,26 +389,24 @@ function Player.launch(i)
   -- mutes on the quantize grid (default: next bar), one tick early. A device's global
   -- mute survives its pattern switch; parameters wait for the switch only where the
   -- pattern changes (kit reload) — those devices get everything again on their echo.
-  do
-    clock.run(function()
-      if q > 0 then clock.sync(q, -LEAD) end
-      if Player.armed ~= i then return end
-      for _, id in ipairs(song_devices()) do
-        Player.apply_mutes(id, sec)
-        if not Player.pending[id] then Player.apply_params(id, sec) end
-      end
-      if not waiting then finish(i) end
-    end)
-    if not waiting then return end
-  end
+  clock.run(function()
+    if q > 0 then clock.sync(q, -LEAD) end
+    if Player.cue ~= cue then return end
+    for id, st in pairs(states) do
+      Player.apply_mutes(id, st)
+      if not Player.pending[id] then Player.apply_params(id, st) end
+    end
+    if not waiting then land(cue) end
+  end)
+  if not waiting then return end
 
   -- safety net: never wait forever for an echo
   clock.run(function()
     clock.sleep(clock.get_beat_sec() * ECHO_TIMEOUT_BEATS)
-    if Player.armed == i and next(Player.pending) then
+    if Player.cue == cue and next(Player.pending) then
       Player.log("no pattern echo, applying anyway")
-      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
-      finish(i)
+      for id, st in pairs(states) do Player.apply_device(id, st) end
+      land(cue)
     end
   end)
 end
@@ -394,38 +415,180 @@ end
 function Player.on_echo(id, pc)
   local d = Player.devices[id]
   Player.pattern_now[id] = pc_to_pattern(d, pc)
-  local i = Player.armed
-  if not (i and Player.pending[id]) then Player.on_change() return end
-  local sec = Player.song.sections[i]
+  local cue = Player.cue
+  if not (cue and Player.pending[id]) then Player.on_change() return end
+  local st = cue.states[id]
   Player.pending[id] = nil
   clock.run(function()
     clock.sync(1, -LEAD)
-    if Player.armed ~= i then return end
-    Player.apply_mutes(id, sec)
+    if Player.cue ~= cue then return end
+    Player.apply_mutes(id, st)
     -- parameters after the switch, once the device has reloaded its kit
     clock.sleep(clock.get_beat_sec() * LEAD * 3)
-    Player.apply_params(id, sec)
+    Player.apply_params(id, st)
     -- devices whose pattern does not change switch with the first echo
-    for _, other in ipairs(song_devices()) do
-      local want = sec.patterns and sec.patterns[other]
-      if other ~= id and not Player.pending[other] and (not want or want == Player.pattern_now[other]) and not Player["_applied_" .. other] then
-        Player.apply_device(other, sec)
-        Player["_applied_" .. other] = true
+    for other, ost in pairs(cue.states) do
+      if other ~= id and not Player.pending[other] and not cue.applied[other]
+        and (not ost.pattern or ost.pattern == Player.pattern_now[other]) then
+        Player.apply_device(other, ost)
+        cue.applied[other] = true
       end
     end
-    if not next(Player.pending) then
-      for _, other in ipairs(Player.order) do Player["_applied_" .. other] = nil end
-      finish(i)
-    else
-      Player.on_change()
-    end
+    if not next(Player.pending) then land(cue) else Player.on_change() end
   end)
 end
 
 function Player.cancel()
-  Player.armed, Player.pending = nil, {}
-  for _, other in ipairs(Player.order) do Player["_applied_" .. other] = nil end
+  Player.cue, Player.pending, Player.armed = nil, {}, nil
   Player.on_change()
+end
+
+-- ---------- sections ----------
+
+function Player.launch(i)
+  Player.load_settings()          -- picks up changes made in the web editor
+  Player.refresh()
+  local song = Player.song
+  if not song or not song.sections[i] then return end
+  Player.transition = nil
+  local states = {}
+  for _, id in ipairs(song_devices(song)) do states[id] = Player.section_state(song, i, id) end
+  Player.armed = i
+  Player.play(states, function() Player.current, Player.armed = i, nil end)
+end
+
+-- ---------- transitions ----------
+
+function Player.nature(tr)
+  if tr.nature and tr.nature ~= "auto" then return tr.nature end
+  return (tr.mix == "kick" or tr.mix == "drums") and "rhythmic" or "tonal"
+end
+local function not_rhythmic(tr) return Player.nature(tr) ~= "rhythmic" end
+
+local function camelot(k)
+  local n, l = tostring(k or ""):match("^(%d+)([AB])$")
+  return tonumber(n), l
+end
+
+-- Camelot wheel: same key, one step round the wheel, or the relative key
+function Player.harmonic(a, b)
+  local na, la = camelot(a)
+  local nb, lb = camelot(b)
+  if not (na and nb) then return false end
+  if la == lb then
+    local d = math.abs(na - nb)
+    return d == 0 or d == 1 or d == 11
+  end
+  return na == nb
+end
+
+function Player.bpm_ok(a, b)
+  local tol = (Player.project and Player.project.bpm_tolerance) or 6
+  a, b = tonumber(a), tonumber(b)
+  return a and b and math.abs(b - a) / a * 100 <= tol
+end
+
+local function entry_index(song)
+  for k, s in ipairs(song.sections) do if s.entry then return k end end
+  return 1
+end
+
+-- The steps from what is playing now to song B.
+-- Tonal (compatible keys): the device carrying most of A's tonal parts keeps
+-- playing A while the others switch to B with B's tonal parts muted (A's melody
+-- over B's groove), then everything moves to B.
+-- Rhythmic: A's tonal parts drop out, B comes in without its tonal parts, then
+-- B's tonal parts join. Tonal falls back to rhythmic when A has no tonal part
+-- playing or B lives on that single device.
+function Player.plan_transition(B, prefer)
+  local A = Player.song
+  local e = entry_index(B)
+  local b_devices = song_devices(B)
+  local a_live = Player.live
+
+  local function b_state(id, extra)
+    local st = Player.section_state(B, e, id, extra)
+    st.pattern = section_pattern(B, e, id)
+    return st
+  end
+  local function all_muted(id, st)
+    local m = {}
+    for _, tr in ipairs(st.tracks) do m[tr.id] = true end
+    return { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
+  end
+
+  local function a_tonal_count(id)
+    local st, n = a_live[id], 0
+    if not st then return 0 end
+    for _, tr in ipairs(st.tracks) do
+      if not_rhythmic(tr) and not st.muted[tr.id] then n = n + 1 end
+    end
+    return n
+  end
+
+  -- the device carrying the most of A's tonal parts keeps playing A; the others
+  -- switch to B's groove first (A's tonal parts on them drop out with the switch)
+  local keep, best = nil, 0
+  for id in pairs(a_live) do
+    local n = a_tonal_count(id)
+    if n > best then keep, best = id, n end
+  end
+  local kind = (A and Player.harmonic(A.camelot, B.camelot)) and "tonal" or "rhythmic"
+  if prefer == "rhythmic" then kind = "rhythmic" end
+  local free = {}
+  for _, id in ipairs(b_devices) do if id ~= keep then free[#free + 1] = id end end
+  if kind == "tonal" and (not keep or #free == 0) then kind = "rhythmic" end
+
+  local steps = {}
+  local final = {}
+  for _, id in ipairs(b_devices) do final[id] = b_state(id) end
+  for id, st in pairs(a_live) do if not final[id] then final[id] = all_muted(id, st) end end
+
+  if kind == "tonal" then
+    local s1 = {}
+    for _, id in ipairs(free) do s1[id] = b_state(id, not_rhythmic) end
+    steps = { { key = "t_groove", states = s1 }, { key = "t_all", states = final } }
+  else
+    local s1, s2 = {}, {}
+    for id, st in pairs(a_live) do
+      local m = {}
+      for k, v in pairs(st.muted) do m[k] = v end
+      for _, tr in ipairs(st.tracks) do if not_rhythmic(tr) then m[tr.id] = true end end
+      s1[id] = { song = st.song, tracks = st.tracks, muted = m, params = {}, pattern = nil }
+    end
+    for _, id in ipairs(b_devices) do s2[id] = b_state(id, not_rhythmic) end
+    for id, st in pairs(a_live) do if not s2[id] then s2[id] = all_muted(id, st) end end
+    steps = { { key = "r_strip", states = s1 }, { key = "r_groove", states = s2 }, { key = "r_all", states = final } }
+  end
+  return { to = B, kind = kind, steps = steps, step = 0, entry = e }
+end
+
+Player.transition = nil
+
+-- start a transition, or play its next step
+function Player.transition_step(B, prefer)
+  Player.load_settings()
+  Player.refresh()
+  if not Player.transition then
+    if not B then return end
+    Player.transition = Player.plan_transition(B, prefer)
+  end
+  local tr = Player.transition
+  if Player.cue then return end          -- previous step still landing
+  tr.step = tr.step + 1
+  local s = tr.steps[tr.step]
+  if not s then return end
+  local last = tr.step == #tr.steps
+  Player.play(s.states, function()
+    if last then
+      Player.song, Player.current, Player.transition = tr.to, tr.entry, nil
+    end
+  end)
+end
+
+function Player.abort_transition()
+  Player.transition = nil
+  Player.cancel()
 end
 
 return Player

@@ -5,6 +5,8 @@
 -- E1 page · E2 select
 -- K3 load / launch
 -- K2 back / cancel
+-- transition page: E3 harmonic
+-- or rhythmic, K3 next step
 -- mix page: K3 cut a group,
 -- K2 learn a controller button
 --
@@ -14,19 +16,36 @@
 local Player = include("liveset/lib/player")
 local t = include("liveset/lib/i18n")
 
-local PAGES = { "projects", "songs", "sections", "mix" }
+local PAGES = { "projects", "songs", "sections", "transition", "mix" }
 local page = 1
-local sel = { projects = 1, songs = 1, sections = 1, mix = 1 }
+local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1 }
 local projects = {}
 local beat_blink = false
+local prefer_rhythmic = false   -- transition page: force a rhythmic transition
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+-- other songs of the project: harmonic and in tempo first, then the rest
+local function transition_targets()
+  local out = {}
+  if not (Player.project and Player.song) then return out end
+  for _, s in ipairs(Player.project.songs) do
+    if s ~= Player.song and s.id ~= Player.song.id then
+      local h = Player.harmonic(Player.song.camelot, s.camelot)
+      local b = Player.bpm_ok(Player.song.bpm, s.bpm)
+      table.insert(out, { song = s, harmonic = h, tempo = b, rank = (h and 0 or 2) + (b and 0 or 1) })
+    end
+  end
+  table.sort(out, function(a, b) return a.rank < b.rank end)
+  return out
+end
 
 local function list_for(p)
   if p == "projects" then return projects end
   if p == "songs" then return Player.project and Player.project.songs or {} end
   if p == "sections" then return Player.song and Player.song.sections or {} end
   if p == "mix" then return Player.MIX end
+  if p == "transition" then return transition_targets() end
   return {}
 end
 
@@ -140,6 +159,49 @@ function redraw()
       end
     end
   end
+  if p == "transition" then
+    local tr = Player.transition
+    if tr then
+      header("> " .. tr.to.title, t(tr.kind))
+      for k, s in ipairs(tr.steps) do
+        local y = 12 + k * 10
+        screen.level(k == tr.step and 15 or (k < tr.step and 3 or 6))
+        screen.move(0, y)
+        screen.text((k < tr.step and "x " or (k == tr.step and "> " or "  ")) .. t(s.key))
+      end
+      screen.level(Player.cue and (beat_blink and 15 or 4) or 8)
+      screen.move(0, 63)
+      if Player.cue then screen.text(t("armed"))
+      elseif tr.step < #tr.steps then screen.text(t("next_step"))
+      end
+      screen.move(128, 63)
+      screen.level(3)
+      screen.text_right(t("abort"))
+    else
+      header(t("transition"), Player.song and ((Player.song.camelot or "") .. " " .. (Player.song.bpm or "")) or "")
+      local targets = transition_targets()
+      if #targets == 0 then
+        screen.level(5) screen.move(0, 30) screen.text(t("no_targets"))
+      else
+        sel.transition = clamp(sel.transition, 1, #targets)
+        draw_list(targets, sel.transition, function(it)
+          return it.song.title
+        end, function(i)
+          local it = targets[i]
+          return it.harmonic and (it.tempo and "*" or "~") or " "
+        end, 20, 4)
+        local it = targets[sel.transition]
+        screen.level(4)
+        screen.move(0, 63)
+        screen.text((it.song.camelot or "-") .. "  " .. (it.song.bpm or "") .. " bpm")
+        screen.move(128, 63)
+        local kind = (it.harmonic and not prefer_rhythmic) and "tonal" or "rhythmic"
+        screen.level(it.harmonic and 12 or 4)
+        screen.text_right(t(kind) .. (it.harmonic and " E3" or ""))
+      end
+    end
+  end
+
   if p == "mix" then
     header(t("mix"), Player.learning and t("learn") or "")
     for k, g in ipairs(Player.MIX) do
@@ -185,6 +247,8 @@ function enc(n, d)
   elseif n == 2 then
     local p = PAGES[page]
     sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
+  elseif n == 3 and PAGES[page] == "transition" and not Player.transition then
+    prefer_rhythmic = d < 0
   end
   redraw()
 end
@@ -203,12 +267,21 @@ function key(n, z)
       sel.sections, page = 1, 3
     elseif p == "sections" and #list_for("sections") > 0 then
       Player.launch(sel.sections)
+    elseif p == "transition" then
+      if Player.transition then
+        Player.transition_step()
+      else
+        local it = transition_targets()[sel.transition]
+        if it then Player.transition_step(it.song, prefer_rhythmic and "rhythmic" or nil) end
+      end
     elseif p == "mix" then
       local g = Player.MIX[sel.mix]
       Player.set_cut(g, not Player.cut[g])
     end
   elseif n == 2 then
-    if p == "mix" then
+    if p == "transition" and Player.transition then
+      Player.abort_transition()
+    elseif p == "mix" then
       if Player.learning then Player.learning = nil
       else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
     elseif p == "sections" and Player.armed then
