@@ -155,7 +155,8 @@ function redraw()
       screen.text_center(t("mix_" .. g))
       screen.level(selected and 8 or 2)
       screen.move(x + 14, 63)
-      screen.text_center(math.floor(v * 100 + 0.5) .. "")
+      local known, total = Player.mix_known(g)
+      screen.text_center(math.floor(v * 100 + 0.5) .. (known < total and (" " .. known .. "/" .. total) or ""))
     end
     if Player.learning then
       screen.level(15)
@@ -217,6 +218,7 @@ function init()
   Player.on_change = function() redraw() end
   Player.load_settings()
   Player.load_devices()
+  Player.load_levels()
 
   -- PARAMS menu, kept in sync with the web editor's settings page
   local QUANT = { 0, 1, 4, 8, 16 }
