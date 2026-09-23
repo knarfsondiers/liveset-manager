@@ -121,9 +121,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; line-height: 1.35; }
   color: #fff; background: hsl(var(--h) 62% 44%); }
 
 /* ---------- song header ---------- */
-.song { width: fit-content; min-width: min(760px, 100%); max-width: 100%; }
-.song .grid-wrap { width: auto; }
-.song table.grid { width: 100%; }
+.song { max-width: 1100px; }
 .song-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 18px 28px; margin-bottom: 20px; }
 .song-title { flex: 1 1 320px; min-width: 0; }
 .song-title input {
@@ -137,72 +135,69 @@ textarea { width: 100%; min-height: 64px; resize: vertical; line-height: 1.35; }
 .readout input, .readout select { font-size: 24px; font-weight: 700; padding: 3px 8px; }
 .readout input[type=number] { width: 92px; }
 
-/* ---------- the grid ---------- */
-.grid-wrap { overflow-x: auto; border-radius: 8px; width: fit-content; max-width: 100%; }
-table.grid { border-collapse: separate; border-spacing: 0; }
-.grid th, .grid td { padding: 0; }
-.grid .corner, .grid .track-head {
-  position: sticky; left: 0; z-index: 3; background: var(--plate); text-align: left;
-  border-right: 1px solid var(--plate-edge); min-width: 176px; max-width: 220px;
+/* ---------- song body: track setup + one row per section ---------- */
+.block-title { font-size: 22px; font-weight: 700; margin: 0; }
+.hint { color: var(--ink-soft); font-size: 15px; }
+.setup { padding: 14px 16px 6px; margin-bottom: 26px; }
+.setup-head, .sections-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
+.sections-head { justify-content: space-between; }
+.plates { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; }
+
+.section-row {
+  display: grid; grid-template-columns: minmax(170px, 220px) 1fr; gap: 12px 24px;
+  padding: 14px 16px; margin-bottom: 10px; align-items: start;
 }
-.grid thead th { background: var(--plate); vertical-align: bottom; }
-.grid thead tr:first-child th { border-top-left-radius: 0; }
-.section-btn {
-  display: grid; gap: 1px; justify-items: center; width: 100%; min-width: 76px; padding: 12px 8px 8px;
-  background: none; border: 0; cursor: pointer; font-weight: 700; font-size: 16px;
+.section-meta { display: grid; gap: 6px; align-content: start; }
+.section-name {
+  display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font-size: 22px; font-weight: 700; line-height: 1.1;
 }
-.section-btn:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-.section-btn .flag { font-size: 12px; font-weight: 600; color: var(--ink-soft); min-height: 15px; }
-.pattern-row th, .pattern-row td { background: var(--plate); border-bottom: 1px solid var(--plate-edge); }
-.pattern-row .track-head { font-weight: 500; font-size: 14px; color: var(--ink-soft); padding: 4px 14px; }
-.grid input.pattern {
-  width: 58px; margin: 4px auto 8px; display: block; text-align: center; text-transform: uppercase;
-  padding: 3px 2px; font-size: 15px; font-weight: 700; letter-spacing: .03em;
+.section-name .idx { font-size: 15px; color: var(--ink-soft); font-weight: 600; min-width: 16px; }
+.section-name:hover .name { text-decoration: underline; text-underline-offset: 4px; }
+.flag { font-size: 14px; color: var(--ink-soft); font-weight: 600; }
+.section-note { margin: 0; font-size: 14px; color: var(--ink-soft); max-width: 30ch; }
+.pats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.pat { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.pat input.pattern {
+  width: 56px; padding: 3px 2px; text-align: center; text-transform: uppercase;
+  font-size: 15px; font-weight: 700; letter-spacing: .03em;
   background: var(--ink); color: var(--panel); border: 1px solid var(--ink); border-radius: 4px; box-shadow: none;
 }
-.grid input.pattern::placeholder { color: var(--ink-soft); font-weight: 500; text-transform: none; letter-spacing: 0; }
-.grid input.pattern.empty { background: transparent; color: var(--ink); border-color: var(--plate-edge); }
-.grid input.pattern.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pat input.pattern::placeholder { color: var(--ink-soft); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.pat input.pattern.empty { background: transparent; color: var(--ink); border-color: var(--plate-edge); }
+.pat input.pattern.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
 
-tbody .track-head { background: var(--plate); }
-.track-btn {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 0 14px; height: 48px;
-  background: none; border: 0; cursor: pointer; text-align: left;
-}
-.track-btn .addr { font-weight: 700; font-size: 14px; color: var(--ink-soft); min-width: 36px; }
-.track-btn .name { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.track-btn:hover .name { text-decoration: underline; text-underline-offset: 3px; }
-.led { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px color-mix(in srgb, var(--c) 70%, transparent); }
-.mix-kick { --c: var(--kick); } .mix-bass { --c: var(--bass); }
-.mix-drums { --c: var(--drums); } .mix-instrument { --c: var(--instrument); }
-tbody tr + tr .track-head, tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--plate-edge) 55%, transparent); }
-tbody td { background: color-mix(in srgb, var(--plate) 55%, var(--panel)); text-align: center; }
+.mini { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+.mini-name { font-size: 13px; font-weight: 700; color: var(--ink-soft); padding-top: 9px; min-width: 22px; }
+.mini-keys { display: grid; grid-template-columns: repeat(var(--cols), 58px); gap: 5px; }
 
-/* pad */
-.key {
-  display: block; width: 46px; height: 34px; margin: 7px auto; cursor: pointer; border-radius: 5px;
-  background: var(--key-off); border: 1px solid var(--key-off-edge);
-  box-shadow: 0 2px 0 var(--key-off-edge), 0 1px 0 rgba(255,255,255,.35) inset;
+/* pad: lit = plays, dark = muted */
+.pad {
+  position: relative; display: flex; align-items: flex-end; height: 38px; padding: 3px 5px; overflow: hidden;
+  border-radius: 5px; border: 1px solid var(--key-off-edge); background: var(--key-off);
+  box-shadow: 0 2px 0 var(--key-off-edge); cursor: pointer; text-align: left;
+  font-size: 11px; font-weight: 600; line-height: 1.05; color: var(--ink-soft);
   transition: background-color .09s, box-shadow .09s, transform .05s;
 }
-.key.on {
-  background: var(--c); border-color: color-mix(in srgb, var(--c) 70%, #000);
-  box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 60%, #000),
-              0 0 16px color-mix(in srgb, var(--c) calc(var(--glow) * 100%), transparent),
-              0 1px 0 rgba(255,255,255,.45) inset;
+.pad span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad[class*="mix-"]:not(.on)::before {           /* muted: keep a hint of the group colour */
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); opacity: .7;
 }
-.key:active { transform: translateY(2px); box-shadow: 0 0 0 transparent; }
-.key:focus-visible { outline-offset: 3px; }
+.pad.on {
+  background: var(--c); border-color: color-mix(in srgb, var(--c) 70%, #000); color: #1b1b1b;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 60%, #000),
+              0 0 14px color-mix(in srgb, var(--c) calc(var(--glow) * 100%), transparent);
+}
+.pad.unused { background: transparent; border: 1px dashed color-mix(in srgb, var(--plate-edge) 70%, transparent); box-shadow: none; cursor: default; }
+.pad:active:not(.unused) { transform: translateY(2px); box-shadow: none; }
+.mix-kick { --c: var(--kick); } .mix-bass { --c: var(--bass); }
+.mix-drums { --c: var(--drums); } .mix-instrument { --c: var(--instrument); }
 
-.grid tfoot td, .grid tfoot th { background: var(--plate); }
-.add-track { padding: 10px 14px; }
-.add-col { vertical-align: middle !important; padding: 0 10px !important; width: 1%; }
-.grid-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--ink-soft); font-size: 15px; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
-.legend .key { display: inline-block; width: 22px; height: 16px; margin: 0 6px 0 0; vertical-align: -3px; cursor: default; box-shadow: none; }
-
-.empty-grid { padding: 36px 20px; text-align: center; }
-.empty-grid p { color: var(--ink-soft); margin: 0 0 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--ink-soft); font-size: 15px; }
+.legend > span { display: flex; align-items: center; gap: 6px; }
+.legend .pad { width: 22px; height: 16px; padding: 0; cursor: default; box-shadow: none; }
+.legend .pad::before { display: none; }
+.add-section { margin-top: 6px; }
 
 /* ---------- faceplate (track layout as on the device) ---------- */
 .faceplate { display: grid; gap: 6px; margin-bottom: 10px; }
@@ -253,10 +248,9 @@ dialog[open] { animation: rise .16s ease-out; }
   main { padding: 16px 12px 48px; }
   .page-title { font-size: 28px; }
   .song-title input { font-size: 30px; }
-  .grid .corner, .grid .track-head { min-width: 128px; max-width: 150px; }
-  .track-btn { padding: 0 10px; gap: 8px; }
-  .track-btn .addr { min-width: 30px; }
-  .key { width: 40px; }
+  .section-row { grid-template-columns: 1fr; }
+  .mini-keys { grid-template-columns: repeat(var(--cols), minmax(0, 44px)); }
+  .pad { font-size: 10px; padding: 3px; }
   .param { grid-template-columns: 1fr 1fr 64px auto; }
 }
 @media (prefers-reduced-motion: reduce) {

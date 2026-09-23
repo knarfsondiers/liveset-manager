@@ -342,83 +342,95 @@ function viewSong(id) {
         CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, k)))),
   );
 
-  mount(conflictBanner(), h("div", { class: "song" }, head, song.tracks.length || song.sections.length ? grid(song) : emptySong(song)));
+  mount(conflictBanner(), h("div", { class: "song" }, head, songBody(song)));
 }
 
-function emptySong(song) {
-  return h("div", { class: "plate empty-grid" }, h("p", {}, t("song.empty")),
-    h("button", { class: "btn primary", onclick: () => addTrack(song) }, t("song.addtrack")));
+function usedDevices(song) {
+  const used = new Set(song.tracks.map((tr) => tr.device));
+  return S.deviceOrder.filter((d) => used.has(d));
 }
 
-function grid(song) {
-  const devices = songDevices(song);
-  const secs = song.sections;
+function songBody(song) {
+  const devices = usedDevices(song);
 
-  const sectionHead = h("tr", {},
-    h("th", { class: "corner" }),
-    secs.map((sec, i) => h("th", {}, h("button", { class: "section-btn", onclick: () => editSection(song, i) },
-      h("span", { class: "name" }, sec.name),
-      h("span", { class: "flag" }, [sec.entry && t("song.entry"), sec.exit && t("song.exit")].filter(Boolean).join(" / "))))),
-    h("th", { class: "add-col", rowspan: 1 + devices.length },
-      h("button", { class: "btn small", onclick: () => addSection(song) }, "+ " + t("song.addsection"))),
-  );
+  // reference faceplate: which track holds what; click to edit, click a free slot to add
+  const setup = h("section", { class: "plate setup" },
+    h("div", { class: "setup-head" },
+      h("h2", { class: "block-title" }, t("song.tracks")),
+      h("span", { class: "hint" }, t("song.tracks.hint"))),
+    h("div", { class: "plates" }, S.deviceOrder.map((d) => faceplate(song, d, { onPick: (device, n, used) => {
+      if (used) return editTrack(song, used);
+      const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+      song.tracks.push(tr); sortTracks(song); touch(); editTrack(song, tr);
+    } }))));
 
-  const patternRows = devices.map((d) => {
-    const fmt = patternFormat(dev(d));
-    return h("tr", { class: "pattern-row" },
-      h("th", { class: "track-head" }, t("song.pattern") + " " + d),
-      secs.map((sec) => {
-        const v = (sec.patterns || {})[d] || "";
-        const inp = h("input", { class: "pattern" + (v ? "" : " empty"), type: "text", value: v, maxlength: 5,
-          placeholder: t("song.pattern.unchanged"), "aria-label": t("song.pattern") + " " + d + " — " + sec.name,
-          title: t("song.pattern.invalid", { device: dev(d).name || d, format: fmt.label }),
-          oninput: (e) => {
-            const s = e.target.value.trim().toUpperCase();
-            const ok = !s || fmt.valid(s);
-            e.target.classList.toggle("bad", !ok);
-            e.target.classList.toggle("empty", !s);
-            if (ok) { sec.patterns = sec.patterns || {}; if (s) sec.patterns[d] = s; else delete sec.patterns[d]; touch(); }
-          } });
-        return h("td", {}, inp);
-      }));
-  });
-
-  const body = song.tracks.map((tr) => h("tr", {},
-    h("th", { class: "track-head", scope: "row" }, h("button", { class: "track-btn", onclick: () => editTrack(song, tr) },
-      h("span", { class: "led mix-" + tr.mix }),
-      h("span", { class: "addr" }, addr(tr)),
-      h("span", { class: "name" }, tr.name || "—"))),
-    secs.map((sec) => {
-      const on = !(sec.muted || {})[tr.id];
-      return h("td", {}, h("button", { class: "key mix-" + tr.mix + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
-        "aria-label": (tr.name || addr(tr)) + " — " + sec.name + " — " + t(on ? "song.legend.on" : "song.legend.off"),
-        onclick: (e) => {
-          sec.muted = sec.muted || {};
-          const now = !!sec.muted[tr.id];          // muted now -> will play
-          if (now) delete sec.muted[tr.id]; else sec.muted[tr.id] = true;
-          touch();
-          const btn = e.currentTarget;
-          btn.classList.toggle("on", now);
-          btn.setAttribute("aria-pressed", now ? "true" : "false");
-          btn.setAttribute("aria-label", (tr.name || addr(tr)) + " — " + sec.name + " — " + t(now ? "song.legend.on" : "song.legend.off"));
-        } }));
-    }),
-    h("td", {}),
-  ));
-
-  const foot = h("tr", {}, h("th", { class: "track-head add-track" },
-    h("button", { class: "btn small", onclick: () => addTrack(song) }, "+ " + t("song.addtrack"))),
-    h("td", { colspan: secs.length + 1 }));
+  const rows = song.sections.map((sec, i) => sectionRow(song, sec, i, devices));
 
   return h("div", {},
-    h("div", { class: "grid-wrap plate" }, h("table", { class: "grid" },
-      h("thead", {}, sectionHead, patternRows), h("tbody", {}, body), h("tfoot", {}, foot))),
-    h("div", { class: "grid-foot" },
+    setup,
+    h("div", { class: "sections-head" },
+      h("h2", { class: "block-title" }, t("song.sections")),
       h("span", { class: "legend" },
-        MIX.map((m) => h("span", {}, h("span", { class: "key on mix-" + m }), t("mix." + m))),
-        h("span", {}, h("span", { class: "key" }), t("song.legend.off"))),
-      h("span", {}, t("song.hint"))),
+        MIX.map((m) => h("span", {}, h("span", { class: "pad on mix-" + m }), t("mix." + m))),
+        h("span", {}, h("span", { class: "pad" }), t("song.legend.off")))),
+    song.tracks.length ? null : h("p", { class: "empty plate" }, t("song.empty")),
+    rows,
+    h("button", { class: "btn add-section", onclick: () => addSection(song) }, "+ " + t("song.addsection")),
   );
+}
+
+function sectionRow(song, sec, i, devices) {
+  sec.muted = sec.muted || {};
+  const flags = [sec.entry && t("song.entry"), sec.exit && t("song.exit")].filter(Boolean);
+  const patterns = devices.filter((d) => hasPatterns(dev(d))).map((d) => {
+    const fmt = patternFormat(dev(d));
+    const v = (sec.patterns || {})[d] || "";
+    return h("label", { class: "pat" }, h("span", {}, d),
+      h("input", { class: "pattern" + (v ? "" : " empty"), type: "text", value: v, maxlength: 5,
+        placeholder: t("song.pattern.unchanged"), "aria-label": t("song.pattern") + " " + d + " — " + sec.name,
+        title: t("song.pattern.invalid", { device: dev(d).name || d, format: fmt.label }),
+        oninput: (e) => {
+          const s = e.target.value.trim().toUpperCase();
+          const ok = !s || fmt.valid(s);
+          e.target.classList.toggle("bad", !ok);
+          e.target.classList.toggle("empty", !s);
+          if (ok) { sec.patterns = sec.patterns || {}; if (s) sec.patterns[d] = s; else delete sec.patterns[d]; touch(); }
+        } }));
+  });
+
+  const plates = devices.map((d) => {
+    const pd = dev(d);
+    const cols = (pd.layout && pd.layout.columns) || Math.min(pd.tracks, 8);
+    const byNum = new Map(song.tracks.filter((x) => x.device === d).map((x) => [x.track, x]));
+    return h("div", { class: "mini" },
+      h("span", { class: "mini-name" }, d),
+      h("div", { class: "mini-keys", style: "--cols:" + cols }, Array.from({ length: pd.tracks }, (_, k) => {
+        const tr = byNum.get(k + 1);
+        if (!tr) return h("span", { class: "pad unused", "aria-hidden": "true" });
+        const on = !sec.muted[tr.id];
+        const label = (tr.name || addr(tr));
+        return h("button", { type: "button", class: "pad mix-" + tr.mix + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
+          title: addr(tr) + " " + (tr.name || ""), "aria-label": label + " — " + t(on ? "song.legend.on" : "song.legend.off"),
+          onclick: (e) => {
+            const now = !!sec.muted[tr.id];               // muted now -> will play
+            if (now) delete sec.muted[tr.id]; else sec.muted[tr.id] = true;
+            touch();
+            const b = e.currentTarget;
+            b.classList.toggle("on", now);
+            b.setAttribute("aria-pressed", now ? "true" : "false");
+            b.setAttribute("aria-label", label + " — " + t(now ? "song.legend.on" : "song.legend.off"));
+          } }, h("span", {}, tr.name || k + 1));
+      })));
+  });
+
+  return h("section", { class: "plate section-row" },
+    h("div", { class: "section-meta" },
+      h("button", { class: "section-name", onclick: () => editSection(song, i) },
+        h("span", { class: "idx" }, i + 1), h("span", { class: "name" }, sec.name)),
+      flags.length ? h("span", { class: "flag" }, flags.join(" / ")) : null,
+      sec.note ? h("p", { class: "section-note" }, sec.note) : null,
+      h("div", { class: "pats" }, patterns)),
+    h("div", { class: "plates" }, plates));
 }
 
 function addSection(song) {
