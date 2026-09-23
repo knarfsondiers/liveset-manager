@@ -81,19 +81,29 @@ function touch() {
   clearTimeout(S.timer);
   S.timer = setTimeout(flush, 500);
 }
+// Saves are strictly sequential: a PUT sent while another is in flight would carry
+// a stale rev and be rejected as a conflict by the server.
 async function flush() {
   if (!S.project || S.conflict) return;
   clearTimeout(S.timer);
-  const snapshot = JSON.parse(JSON.stringify(S.project));
-  try {
-    const r = await api("PUT", "project?" + q(S.key.c, S.key.p), snapshot);
-    S.project.rev = r.rev;
-    S.dirty = false;
-    setSave("saved");
-  } catch (e) {
-    if (e.code === "conflict") { S.conflict = true; render(); }
-    setSave("failed");
-  }
+  if (S.inflight) { S.again = true; return S.inflight; }
+  S.again = false;
+  const project = S.project, key = S.key;
+  const snapshot = JSON.parse(JSON.stringify(project));
+  S.inflight = (async () => {
+    try {
+      const r = await api("PUT", "project?" + q(key.c, key.p), snapshot);
+      project.rev = r.rev;
+      if (!S.again) { S.dirty = false; setSave("saved"); }
+    } catch (e) {
+      if (e.code === "conflict") { S.conflict = true; render(); }
+      setSave("failed");
+    } finally {
+      S.inflight = null;
+    }
+    if (S.again && S.project === project) await flush();
+  })();
+  return S.inflight;
 }
 window.addEventListener("beforeunload", (ev) => { if (S.dirty) { flush(); ev.preventDefault(); } });
 // pick up edits made on another device when coming back to this tab
