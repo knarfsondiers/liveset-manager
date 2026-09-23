@@ -1,0 +1,566 @@
+"use strict";
+// Liveset Manager web editor. No framework, no build step: served as-is by norns.
+// Device-specific behaviour (pattern format, track count, parameters) comes from
+// devices.json profiles — nothing here knows about a particular brand.
+
+const NOTE_MAX = 75;
+const MIX = ["kick", "bass", "drums", "instrument"];
+const NATURES = ["auto", "rhythmic", "tonal", "texture"];
+const CAMELOT = [];
+for (let n = 1; n <= 12; n++) for (const l of ["A", "B"]) CAMELOT.push(n + l);
+
+const S = {
+  lang: "en",
+  devices: {},          // id -> profile
+  deviceOrder: [],
+  project: null,        // loaded project
+  key: null,            // {c, p}
+  dirty: false,
+  timer: null,
+  conflict: false,
+};
+
+// ---------- i18n ----------
+function t(key, vars) {
+  const dict = window.I18N[S.lang] || window.I18N.en;
+  let s = dict[key] ?? window.I18N.en[key] ?? key;
+  if (vars) for (const k in vars) s = s.replaceAll("{" + k + "}", vars[k]);
+  return s;
+}
+
+// ---------- DOM helper ----------
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style") e.style.cssText = v;
+    else if (v === true) e.setAttribute(k, "");
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    e.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+// ---------- API ----------
+async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch("/api/" + path, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    throw { code: "network" };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw { code: data.error || String(res.status), status: res.status };
+  return data;
+}
+function errText(e) {
+  const k = "error." + (e && e.code);
+  return window.I18N.en[k] ? t(k) : t("error.generic", { code: e && e.code });
+}
+const q = (c, p) => "c=" + encodeURIComponent(c) + "&p=" + encodeURIComponent(p);
+
+// ---------- saving ----------
+function setSave(state) {
+  const el = document.getElementById("save");
+  el.className = "save " + (state || "");
+  el.textContent = state ? t("save." + state) : "";
+}
+function touch() {
+  S.dirty = true;
+  setSave("saving");
+  clearTimeout(S.timer);
+  S.timer = setTimeout(flush, 500);
+}
+async function flush() {
+  if (!S.project || S.conflict) return;
+  clearTimeout(S.timer);
+  const snapshot = JSON.parse(JSON.stringify(S.project));
+  try {
+    const r = await api("PUT", "project?" + q(S.key.c, S.key.p), snapshot);
+    S.project.rev = r.rev;
+    S.dirty = false;
+    setSave("saved");
+  } catch (e) {
+    if (e.code === "conflict") { S.conflict = true; render(); }
+    setSave("failed");
+  }
+}
+window.addEventListener("beforeunload", (ev) => { if (S.dirty) { flush(); ev.preventDefault(); } });
+// pick up edits made on another device when coming back to this tab
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !S.key || S.dirty) return;
+  try {
+    const p = await api("GET", "project?" + q(S.key.c, S.key.p));
+    if (p.rev !== S.project.rev) { S.project = p; render(); }
+  } catch (e) { /* offline: keep what we have */ }
+});
+
+// ---------- device helpers ----------
+function dev(id) { return S.devices[id] || { name: id, tracks: 16, params: {} }; }
+function patternFormat(d) {
+  const f = (d.pattern && d.pattern.format) || { type: "number", first: 1, count: 128 };
+  if (f.type === "banks") {
+    const pad = String(f.per_bank).length;
+    const first = f.banks[0] + "1".padStart(pad, "0");
+    const last = f.banks[f.banks.length - 1] + String(f.per_bank).padStart(pad, "0");
+    return { label: first + "–" + last, valid: (s) => {
+      const m = /^([A-Z])(\d+)$/.exec(s); if (!m) return false;
+      const n = +m[2]; return f.banks.includes(m[1]) && n >= 1 && n <= f.per_bank && m[2].length === pad;
+    } };
+  }
+  return { label: f.first + "–" + (f.first + f.count - 1), valid: (s) => /^\d+$/.test(s) && +s >= f.first && +s < f.first + f.count };
+}
+function hasPatterns(d) { return !!(d.pattern && d.pattern.mode && d.pattern.mode !== "none"); }
+function addr(track) { return track.device + " " + track.track; }
+function camelotHue(k) { const n = parseInt(k, 10); return isNaN(n) ? 0 : ((n - 1) * 30 + 12) % 360; }
+function camelotTag(k) { return k ? h("span", { class: "camelot", style: "--h:" + camelotHue(k) }, k) : null; }
+
+// ---------- dialog ----------
+const dlg = () => document.getElementById("dialog");
+function openDialog(build) {
+  const d = dlg();
+  d.replaceChildren(build(() => d.close()));
+  d.showModal();
+}
+dlg().addEventListener("close", () => render());
+
+function noteField(label, value, onInput) {
+  const count = h("div", { class: "count" });
+  const warn = h("p", { class: "warn", hidden: true });
+  const ta = h("textarea", { rows: 3, oninput: (e) => { onInput(e.target.value); upd(); } });
+  ta.value = value || "";
+  function upd() {
+    const n = ta.value.length;
+    count.textContent = t("note.count", { n, max: NOTE_MAX });
+    count.classList.toggle("over", n > NOTE_MAX);
+    warn.hidden = n <= NOTE_MAX;
+    warn.textContent = t("note.long", { max: NOTE_MAX });
+  }
+  upd();
+  return h("label", { class: "field" }, h("span", {}, label), ta, count, warn);
+}
+
+// ---------- routing ----------
+function route() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (parts[0] === "p" && parts.length >= 3) return { view: parts[3] === "s" ? "song" : "project", c: parts[1], p: parts[2], song: parts[4] };
+  return { view: "projects" };
+}
+const link = { project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeURIComponent(p),
+               song: (c, p, id) => link.project(c, p) + "/s/" + id };
+
+async function load() {
+  const r = route();
+  if (r.view === "projects") {
+    if (S.dirty) await flush();
+    S.project = null; S.key = null; S.conflict = false;
+    return viewProjects();
+  }
+  if (!S.project || S.key.c !== r.c || S.key.p !== r.p) {
+    if (S.dirty) await flush();
+    try {
+      S.project = await api("GET", "project?" + q(r.c, r.p));
+      S.key = { c: r.c, p: r.p };
+      S.conflict = false;
+    } catch (e) {
+      return showError(e);
+    }
+  }
+  render();
+}
+window.addEventListener("hashchange", load);
+
+function render() {
+  const r = route();
+  if (r.view === "projects") return;
+  if (r.view === "project") return viewProject();
+  if (r.view === "song") return viewSong(r.song);
+}
+
+function crumbs(items) {
+  const nav = document.getElementById("crumbs");
+  nav.replaceChildren();
+  items.forEach((it, i) => {
+    if (i) nav.append(h("span", { class: "sep" }, "/"));
+    nav.append(it.href ? h("a", { href: it.href }, it.label) : h("span", { class: "here" }, it.label));
+  });
+}
+function mount(...nodes) {
+  const v = document.getElementById("view");
+  v.replaceChildren(...nodes.flat().filter((n) => n != null && n !== false));
+}
+function showError(e) {
+  mount(h("p", { class: "banner" }, errText(e)));
+}
+function conflictBanner() {
+  return S.conflict ? h("div", { class: "banner" }, h("span", {}, t("save.conflict")),
+    h("button", { class: "btn small", onclick: () => location.reload() }, t("save.reload"))) : null;
+}
+
+// ---------- view: projects ----------
+async function viewProjects() {
+  crumbs([{ label: t("nav.projects") }]);
+  setSave("");
+  let list;
+  try { list = await api("GET", "projects"); } catch (e) { return showError(e); }
+  const cats = [...new Set(list.map((p) => p.category))];
+
+  const catInput = h("input", { type: "text", list: "cats", placeholder: t("projects.category"), required: true });
+  const nameInput = h("input", { type: "text", placeholder: t("projects.name"), required: true });
+  const msg = h("p", { class: "warn", hidden: true });
+  async function create(ev) {
+    ev.preventDefault();
+    try {
+      await api("POST", "project/create", { category: catInput.value.trim(), name: nameInput.value.trim() });
+      location.hash = link.project(catInput.value.trim(), nameInput.value.trim());
+    } catch (e) { msg.hidden = false; msg.textContent = errText(e); }
+  }
+  async function act(kind, p) {
+    try {
+      if (kind === "delete") {
+        if (!confirm(t("projects.delete.confirm", { name: p.name }))) return;
+        await api("POST", "project/delete", { category: p.category, name: p.name });
+      } else {
+        const to = prompt(t("projects." + kind + ".prompt"), kind === "duplicate" ? t("project.copyof", { name: p.name }) : p.name);
+        if (!to || to.trim() === p.name) return;
+        await api("POST", "project/" + kind, { category: p.category, name: p.name, to_category: p.category, to_name: to.trim() });
+      }
+      viewProjects();
+    } catch (e) { alert(errText(e)); }
+  }
+
+  const groups = cats.map((c) => h("section", {},
+    h("h2", { class: "group-title" }, c),
+    h("ul", { class: "rows plate" }, list.filter((p) => p.category === c).map((p) => h("li", {},
+      h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
+      h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })),
+      h("button", { class: "btn quiet small", onclick: () => act("rename", p) }, t("projects.rename")),
+      h("button", { class: "btn quiet small", onclick: () => act("duplicate", p) }, t("projects.duplicate")),
+      h("button", { class: "btn quiet small danger", onclick: () => act("delete", p) }, t("projects.delete")),
+    )))));
+
+  mount(
+    h("h1", { class: "page-title" }, t("projects.title")),
+    h("p", { class: "sub" }, t("projects.intro")),
+    list.length ? groups : h("p", { class: "empty plate" }, t("projects.empty")),
+    h("form", { class: "inline-form", onsubmit: create },
+      h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))),
+      catInput, nameInput, h("button", { class: "btn primary", type: "submit" }, t("projects.create"))),
+    msg,
+  );
+}
+
+// ---------- view: project ----------
+function viewProject() {
+  const P = S.project;
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: P.category }, { label: P.name }]);
+  if (!S.dirty && !S.conflict) setSave("saved");
+
+  const title = h("input", { type: "text", placeholder: t("project.newsong"), required: true });
+  function addSong(ev) {
+    ev.preventDefault();
+    const s = { id: uid(), title: title.value.trim(), bpm: 120, camelot: "", tracks: [], sections: [] };
+    P.songs.push(s);
+    touch();
+    location.hash = link.song(P.category, P.name, s.id);
+  }
+  function move(i, d) { const j = i + d; if (j < 0 || j >= P.songs.length) return; [P.songs[i], P.songs[j]] = [P.songs[j], P.songs[i]]; touch(); render(); }
+  function dup(i) {
+    const c = JSON.parse(JSON.stringify(P.songs[i]));
+    c.id = uid(); c.title = t("project.copyof", { name: c.title });
+    P.songs.splice(i + 1, 0, c); touch(); render();
+  }
+  function del(i) { if (!confirm(t("project.delete.confirm", { name: P.songs[i].title }))) return; P.songs.splice(i, 1); touch(); render(); }
+
+  const tol = h("input", { type: "number", min: 0, max: 50, value: P.bpm_tolerance ?? 6, style: "width:70px",
+    onchange: (e) => { P.bpm_tolerance = +e.target.value; touch(); } });
+
+  mount(
+    conflictBanner(),
+    h("h1", { class: "page-title" }, P.name),
+    h("p", { class: "sub" }, t("project.intro")),
+    P.songs.length ? h("ul", { class: "rows plate" }, P.songs.map((s, i) => h("li", {},
+      h("a", { class: "main-link", href: link.song(P.category, P.name, s.id) }, s.title),
+      camelotTag(s.camelot),
+      h("span", { class: "facts" }, s.bpm + " BPM"),
+      h("span", { class: "facts" }, t("project.sections", { n: s.sections.length })),
+      h("button", { class: "btn quiet small", onclick: () => move(i, -1), disabled: i === 0, "aria-label": t("project.up") }, "↑"),
+      h("button", { class: "btn quiet small", onclick: () => move(i, 1), disabled: i === P.songs.length - 1, "aria-label": t("project.down") }, "↓"),
+      h("button", { class: "btn quiet small", onclick: () => dup(i) }, t("project.duplicate")),
+      h("button", { class: "btn quiet small danger", onclick: () => del(i) }, t("project.delete")),
+    ))) : h("p", { class: "empty plate" }, t("project.empty")),
+    h("form", { class: "inline-form", onsubmit: addSong }, title, h("button", { class: "btn primary", type: "submit" }, t("project.addsong"))),
+    h("div", { class: "inline-form" }, h("label", { class: "readout" }, h("span", {}, t("project.tolerance")),
+      h("span", { style: "display:flex;gap:6px;align-items:center;font-size:16px;color:inherit" }, tol, "%"))),
+  );
+}
+
+// ---------- view: song ----------
+function sortTracks(song) {
+  song.tracks.sort((a, b) => (S.deviceOrder.indexOf(a.device) - S.deviceOrder.indexOf(b.device)) || (a.track - b.track));
+}
+function songDevices(song) {
+  const used = new Set(song.tracks.map((tr) => tr.device));
+  return S.deviceOrder.filter((d) => used.has(d) && hasPatterns(dev(d)));
+}
+
+function viewSong(id) {
+  const P = S.project;
+  const song = P.songs.find((s) => s.id === id);
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) }, { label: song ? song.title : "?" }]);
+  if (!song) return mount(h("p", { class: "banner" }, t("song.notfound")));
+  if (!S.dirty && !S.conflict) setSave("saved");
+
+  const head = h("div", { class: "song-head" },
+    h("div", { class: "song-title" }, h("input", { type: "text", value: song.title, "aria-label": t("project.newsong"),
+      oninput: (e) => { song.title = e.target.value; touch(); } })),
+    h("label", { class: "readout" }, h("span", {}, t("song.bpm")),
+      h("input", { type: "number", min: 20, max: 300, step: "0.1", value: song.bpm, onchange: (e) => { song.bpm = +e.target.value; touch(); } })),
+    h("label", { class: "readout" }, h("span", {}, t("song.key")),
+      h("select", { onchange: (e) => { song.camelot = e.target.value; touch(); render(); } },
+        h("option", { value: "" }, t("song.nokey")),
+        CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, k)))),
+  );
+
+  mount(conflictBanner(), h("div", { class: "song" }, head, song.tracks.length || song.sections.length ? grid(song) : emptySong(song)));
+}
+
+function emptySong(song) {
+  return h("div", { class: "plate empty-grid" }, h("p", {}, t("song.empty")),
+    h("button", { class: "btn primary", onclick: () => addTrack(song) }, t("song.addtrack")));
+}
+
+function grid(song) {
+  const devices = songDevices(song);
+  const secs = song.sections;
+
+  const sectionHead = h("tr", {},
+    h("th", { class: "corner" }),
+    secs.map((sec, i) => h("th", {}, h("button", { class: "section-btn", onclick: () => editSection(song, i) },
+      h("span", { class: "name" }, sec.name),
+      h("span", { class: "flag" }, [sec.entry && t("song.entry"), sec.exit && t("song.exit")].filter(Boolean).join(" / "))))),
+    h("th", { class: "add-col", rowspan: 1 + devices.length },
+      h("button", { class: "btn small", onclick: () => addSection(song) }, "+ " + t("song.addsection"))),
+  );
+
+  const patternRows = devices.map((d) => {
+    const fmt = patternFormat(dev(d));
+    return h("tr", { class: "pattern-row" },
+      h("th", { class: "track-head" }, t("song.pattern") + " " + d),
+      secs.map((sec) => {
+        const v = (sec.patterns || {})[d] || "";
+        const inp = h("input", { class: "pattern" + (v ? "" : " empty"), type: "text", value: v, maxlength: 5,
+          placeholder: t("song.pattern.unchanged"), "aria-label": t("song.pattern") + " " + d + " — " + sec.name,
+          title: t("song.pattern.invalid", { device: dev(d).name || d, format: fmt.label }),
+          oninput: (e) => {
+            const s = e.target.value.trim().toUpperCase();
+            const ok = !s || fmt.valid(s);
+            e.target.classList.toggle("bad", !ok);
+            e.target.classList.toggle("empty", !s);
+            if (ok) { sec.patterns = sec.patterns || {}; if (s) sec.patterns[d] = s; else delete sec.patterns[d]; touch(); }
+          } });
+        return h("td", {}, inp);
+      }));
+  });
+
+  const body = song.tracks.map((tr) => h("tr", {},
+    h("th", { class: "track-head", scope: "row" }, h("button", { class: "track-btn", onclick: () => editTrack(song, tr) },
+      h("span", { class: "led mix-" + tr.mix }),
+      h("span", { class: "addr" }, addr(tr)),
+      h("span", { class: "name" }, tr.name || "—"))),
+    secs.map((sec) => {
+      const on = !(sec.muted || {})[tr.id];
+      return h("td", {}, h("button", { class: "key mix-" + tr.mix + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
+        "aria-label": (tr.name || addr(tr)) + " — " + sec.name + " — " + t(on ? "song.legend.on" : "song.legend.off"),
+        onclick: (e) => {
+          sec.muted = sec.muted || {};
+          const now = !!sec.muted[tr.id];          // muted now -> will play
+          if (now) delete sec.muted[tr.id]; else sec.muted[tr.id] = true;
+          touch();
+          const btn = e.currentTarget;
+          btn.classList.toggle("on", now);
+          btn.setAttribute("aria-pressed", now ? "true" : "false");
+          btn.setAttribute("aria-label", (tr.name || addr(tr)) + " — " + sec.name + " — " + t(now ? "song.legend.on" : "song.legend.off"));
+        } }));
+    }),
+    h("td", {}),
+  ));
+
+  const foot = h("tr", {}, h("th", { class: "track-head add-track" },
+    h("button", { class: "btn small", onclick: () => addTrack(song) }, "+ " + t("song.addtrack"))),
+    h("td", { colspan: secs.length + 1 }));
+
+  return h("div", {},
+    h("div", { class: "grid-wrap plate" }, h("table", { class: "grid" },
+      h("thead", {}, sectionHead, patternRows), h("tbody", {}, body), h("tfoot", {}, foot))),
+    h("div", { class: "grid-foot" },
+      h("span", { class: "legend" },
+        h("span", {}, h("span", { class: "key on" }), t("song.legend.on")),
+        h("span", {}, h("span", { class: "key" }), t("song.legend.off"))),
+      h("span", {}, t("song.hint"))),
+  );
+}
+
+function addSection(song) {
+  const prev = song.sections[song.sections.length - 1];
+  song.sections.push({ id: uid(), name: t("song.newsection", { n: song.sections.length + 1 }), patterns: {},
+    muted: prev ? { ...prev.muted } : {}, params: [], note: "", entry: false, exit: false });
+  touch();
+  editSection(song, song.sections.length - 1);
+}
+
+function addTrack(song) {
+  // next free track on the first device that still has one
+  let pick = null;
+  for (const d of S.deviceOrder) {
+    const used = new Set(song.tracks.filter((x) => x.device === d).map((x) => x.track));
+    for (let n = 1; n <= dev(d).tracks; n++) if (!used.has(n)) { pick = { device: d, track: n }; break; }
+    if (pick) break;
+  }
+  pick = pick || { device: S.deviceOrder[0], track: 1 };
+  const tr = { id: uid(), device: pick.device, track: pick.track, name: "", mix: "instrument", nature: "auto", note: "" };
+  song.tracks.push(tr);
+  sortTracks(song);
+  touch();
+  editTrack(song, tr);
+}
+
+function editTrack(song, tr) {
+  openDialog((close) => {
+    const warn = h("p", { class: "warn", hidden: true });
+    const numSel = h("select", { onchange: (e) => { tr.track = +e.target.value; changed(); } });
+    function fillNumbers() {
+      numSel.replaceChildren(...Array.from({ length: dev(tr.device).tracks }, (_, i) =>
+        h("option", { value: i + 1, selected: tr.track === i + 1 }, i + 1)));
+    }
+    function changed() {
+      sortTracks(song); touch();
+      const other = song.tracks.find((x) => x !== tr && x.device === tr.device && x.track === tr.track);
+      warn.hidden = !other;
+      if (other) warn.textContent = t("track.duplicate", { addr: addr(tr), name: other.name || addr(other) });
+    }
+    fillNumbers();
+    changed();
+    return h("form", { class: "dlg", method: "dialog" },
+      h("h2", {}, t("track.title") + " " + addr(tr)),
+      h("div", { class: "field-row" },
+        h("label", { class: "field" }, h("span", {}, t("track.device")),
+          h("select", { onchange: (e) => { tr.device = e.target.value; tr.track = Math.min(tr.track, dev(tr.device).tracks); fillNumbers(); changed(); } },
+            S.deviceOrder.map((d) => h("option", { value: d, selected: d === tr.device }, d + " — " + (dev(d).name || d))))),
+        h("label", { class: "field" }, h("span", {}, t("track.number")), numSel)),
+      warn,
+      h("label", { class: "field" }, h("span", {}, t("track.name")),
+        h("input", { type: "text", value: tr.name, autofocus: true, oninput: (e) => { tr.name = e.target.value; touch(); } })),
+      h("div", { class: "field-row" },
+        h("label", { class: "field" }, h("span", {}, t("track.mix")),
+          h("select", { onchange: (e) => { tr.mix = e.target.value; touch(); } },
+            MIX.map((m) => h("option", { value: m, selected: m === tr.mix }, t("mix." + m))))),
+        h("label", { class: "field" }, h("span", {}, t("track.nature")),
+          h("select", { onchange: (e) => { tr.nature = e.target.value; touch(); } },
+            NATURES.map((n) => h("option", { value: n, selected: n === (tr.nature || "auto") }, t("nature." + n)))))),
+      noteField(t("track.note"), tr.note, (v) => { tr.note = v; touch(); }),
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn danger", type: "button", onclick: () => {
+          if (!confirm(t("track.delete.confirm", { name: tr.name || addr(tr) }))) return;
+          song.tracks.splice(song.tracks.indexOf(tr), 1);
+          song.sections.forEach((s) => { if (s.muted) delete s.muted[tr.id]; s.params = (s.params || []).filter((p) => p.track !== tr.id); });
+          touch(); close();
+        } }, t("track.delete")),
+        h("button", { class: "btn primary", type: "submit" }, t("btn.done"))),
+    );
+  });
+}
+
+function editSection(song, i) {
+  const sec = song.sections[i];
+  sec.params = sec.params || [];
+  openDialog((close) => {
+    const list = h("div", { style: "display:grid;gap:6px" });
+    function paramsOf(trackId) {
+      const tr = song.tracks.find((x) => x.id === trackId);
+      return tr ? Object.keys(dev(tr.device).params || {}) : [];
+    }
+    function drawParams() {
+      list.replaceChildren();
+      if (!sec.params.length) list.append(h("p", { class: "empty", style: "padding:4px 0" }, t("section.param.none")));
+      sec.params.forEach((p, k) => {
+        const names = paramsOf(p.track);
+        list.append(h("div", { class: "param" },
+          h("select", { "aria-label": t("section.param.track"), onchange: (e) => { p.track = e.target.value; const n = paramsOf(p.track); if (!n.includes(p.param)) p.param = n[0] || ""; touch(); drawParams(); } },
+            song.tracks.map((tr) => h("option", { value: tr.id, selected: tr.id === p.track }, addr(tr) + " " + (tr.name || "")))),
+          h("select", { "aria-label": t("section.param.param"), onchange: (e) => { p.param = e.target.value; touch(); } },
+            names.map((n) => h("option", { value: n, selected: n === p.param }, n))),
+          h("input", { type: "number", min: 0, max: 127, value: p.value, "aria-label": t("section.param.value"),
+            onchange: (e) => { p.value = Math.max(0, Math.min(127, +e.target.value)); touch(); } }),
+          h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"),
+            onclick: () => { sec.params.splice(k, 1); touch(); drawParams(); } }, "✕")));
+      });
+    }
+    drawParams();
+    function move(d) {
+      const j = i + d; if (j < 0 || j >= song.sections.length) return;
+      [song.sections[i], song.sections[j]] = [song.sections[j], song.sections[i]]; touch(); close();
+    }
+    return h("form", { class: "dlg", method: "dialog" },
+      h("h2", {}, t("section.title")),
+      h("label", { class: "field" }, h("span", {}, t("section.name")),
+        h("input", { type: "text", value: sec.name, autofocus: true, oninput: (e) => { sec.name = e.target.value; touch(); } })),
+      h("div", { class: "checks" },
+        h("label", {}, h("input", { type: "checkbox", checked: !!sec.entry, onchange: (e) => { sec.entry = e.target.checked; touch(); } }), t("section.entry")),
+        h("label", {}, h("input", { type: "checkbox", checked: !!sec.exit, onchange: (e) => { sec.exit = e.target.checked; touch(); } }), t("section.exit"))),
+      noteField(t("section.note"), sec.note, (v) => { sec.note = v; touch(); }),
+      h("div", { class: "field" }, h("span", {}, t("section.params")), list,
+        song.tracks.length ? h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
+          const tr = song.tracks[0];
+          sec.params.push({ track: tr.id, param: paramsOf(tr.id)[0] || "", value: 64 }); touch(); drawParams();
+        } }, "+ " + t("section.param.add")) : null),
+      h("div", { class: "dlg-actions" },
+        h("div", { class: "right" },
+          h("button", { class: "btn quiet small", type: "button", disabled: i === 0, onclick: () => move(-1) }, "← " + t("section.left")),
+          h("button", { class: "btn quiet small", type: "button", disabled: i === song.sections.length - 1, onclick: () => move(1) }, t("section.right") + " →")),
+        h("div", { class: "right" },
+          h("button", { class: "btn danger", type: "button", onclick: () => {
+            if (!confirm(t("section.delete.confirm", { name: sec.name }))) return;
+            song.sections.splice(i, 1); touch(); close();
+          } }, t("section.delete")),
+          h("button", { class: "btn primary", type: "submit" }, t("btn.done")))),
+    );
+  });
+}
+
+// ---------- start ----------
+async function start() {
+  try {
+    const settings = await api("GET", "settings");
+    S.lang = settings.language || "en";
+  } catch (e) { /* default */ }
+  document.documentElement.lang = S.lang;
+  const langSel = document.getElementById("lang");
+  langSel.value = S.lang;
+  langSel.addEventListener("change", async (e) => {
+    S.lang = e.target.value;
+    document.documentElement.lang = S.lang;
+    try {
+      const cur = await api("GET", "settings");
+      await api("PUT", "settings", { ...cur, language: S.lang });
+    } catch (err) { /* keep local choice */ }
+    load();
+  });
+  try {
+    const d = await api("GET", "devices");
+    S.devices = d.devices || {};
+    S.deviceOrder = d.order || Object.keys(S.devices);
+  } catch (e) { /* no devices file yet: editor still opens */ }
+  load();
+}
+start();
