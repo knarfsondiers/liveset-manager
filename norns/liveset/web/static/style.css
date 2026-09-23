@@ -196,11 +196,10 @@ tbody td { background: color-mix(in srgb, var(--plate) 55%, var(--panel)); text-
 
 .grid tfoot td, .grid tfoot th { background: var(--plate); }
 .add-track { padding: 10px 14px; }
-.add-col { vertical-align: middle !important; padding: 0 10px !important; }
+.add-col { vertical-align: middle !important; padding: 0 10px !important; width: 1%; }
 .grid-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; align-items: center; margin-top: 12px; color: var(--ink-soft); font-size: 15px; }
-.legend { display: flex; gap: 16px; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .legend .key { display: inline-block; width: 22px; height: 16px; margin: 0 6px 0 0; vertical-align: -3px; cursor: default; box-shadow: none; }
-.legend .key.on { --c: var(--instrument); }
 
 .empty-grid { padding: 36px 20px; text-align: center; }
 .empty-grid p { color: var(--ink-soft); margin: 0 0 14px; }

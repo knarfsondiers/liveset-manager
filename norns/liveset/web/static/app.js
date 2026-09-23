@@ -415,7 +415,7 @@ function grid(song) {
       h("thead", {}, sectionHead, patternRows), h("tbody", {}, body), h("tfoot", {}, foot))),
     h("div", { class: "grid-foot" },
       h("span", { class: "legend" },
-        h("span", {}, h("span", { class: "key on" }), t("song.legend.on")),
+        MIX.map((m) => h("span", {}, h("span", { class: "key on mix-" + m }), t("mix." + m))),
         h("span", {}, h("span", { class: "key" }), t("song.legend.off"))),
       h("span", {}, t("song.hint"))),
   );
