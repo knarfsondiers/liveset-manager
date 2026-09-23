@@ -549,6 +549,8 @@ function Player.start_transition(B)
   if harmonic then
     options = {
       { order = anchor_last, policy = "blend", recommended = true },
+      { order = anchor_last, policy = "blend", strip = "kick" },    -- soft: the kick drops out
+      { order = anchor_last, policy = "blend", strip = "rhythm" },  -- soft: no beat at all
       { order = anchor_first, policy = "blend" },
     }
   else
@@ -560,9 +562,22 @@ function Player.start_transition(B)
   end
   if #devices < 2 then options = { options[1] } end
 
+  -- each option becomes a list of steps: [strip] move… [beat back in]
+  for _, o in ipairs(options) do
+    o.steps = {}
+    if o.strip then o.steps[#o.steps + 1] = { kind = "strip" } end
+    for _, id in ipairs(o.order) do o.steps[#o.steps + 1] = { kind = "move", device = id } end
+    if o.strip then o.steps[#o.steps + 1] = { kind = "beat" } end
+  end
+
   Player.transition = { to = B, entry = e, harmonic = harmonic, anchor = anchor,
                         options = options, option = 1, step = 0 }
 end
+
+local STRIP = {
+  kick = function(t) return t.mix == "kick" end,
+  rhythm = function(t) return Player.nature(t) == "rhythmic" end,
+}
 
 function Player.transition_option(d)
   local tr = Player.transition
@@ -589,46 +604,66 @@ local function b_uses(tr, id)
   return false
 end
 
--- play the next device of the chosen plan
+-- play the next step of the chosen plan
 function Player.next_move()
   Player.load_settings()
   local tr = Player.transition
   if not tr or Player.cue then return end
   local opt = tr.options[tr.option]
-  if tr.step >= #opt.order then return end
+  if tr.step >= #opt.steps then return end
   tr.step = tr.step + 1
-  local id = opt.order[tr.step]
-  local last = tr.step == #opt.order
-
+  local step = opt.steps[tr.step]
+  local last = tr.step == #opt.steps
+  local strip = opt.strip and STRIP[opt.strip]
   local states = {}
-  if last then
+
+  local function full_b()
     for _, d in ipairs(opt.order) do
       if b_uses(tr, d) then states[d] = b_state(tr, d)
       elseif Player.live[d] then states[d] = with_muted(Player.live[d], function() return true end) end
     end
+  end
+
+  if step.kind == "strip" then
+    -- soft transition: take the kick (or the whole beat) out of what plays now
+    for id, st in pairs(Player.live) do states[id] = with_muted(st, strip) end
+  elseif step.kind == "beat" then
+    full_b()
   else
-    local a_tonal_left = false
-    for k = tr.step + 1, #opt.order do
-      local st = Player.live[opt.order[k]]
-      if st and st.song ~= tr.to then
-        for _, t in ipairs(st.tracks) do if not_rhythmic(t) and not st.muted[t.id] then a_tonal_left = true end end
+    local id = step.device
+    local moves_left = 0
+    for k = tr.step + 1, #opt.steps do if opt.steps[k].kind == "move" then moves_left = moves_left + 1 end end
+    if moves_left == 0 and not strip then
+      full_b()
+    else
+      local a_tonal_left = false
+      for k = tr.step + 1, #opt.steps do
+        local d = opt.steps[k].device
+        local st = d and Player.live[d]
+        if st and st.song ~= tr.to then
+          for _, t in ipairs(st.tracks) do if not_rhythmic(t) and not st.muted[t.id] then a_tonal_left = true end end
+        end
       end
-    end
-    local hold_b = (opt.policy == "b_waits") and a_tonal_left
-    if b_uses(tr, id) then
-      states[id] = b_state(tr, id, hold_b and not_rhythmic or nil)
-    elseif Player.live[id] then
-      states[id] = with_muted(Player.live[id], function() return true end)
-    end
-    -- A yields: its tonal parts drop on the devices still to move
-    if opt.policy == "a_yields" then
-      for k = tr.step + 1, #opt.order do
-        local d = opt.order[k]
-        local st = Player.live[d]
-        if st and st.song ~= tr.to then states[d] = with_muted(st, not_rhythmic) end
+      local hold_tonal = (opt.policy == "b_waits") and a_tonal_left
+      local function hold(t)
+        return (hold_tonal and not_rhythmic(t)) or (strip and strip(t)) or false
+      end
+      if b_uses(tr, id) then
+        states[id] = b_state(tr, id, hold)
+      elseif Player.live[id] then
+        states[id] = with_muted(Player.live[id], function() return true end)
+      end
+      -- A yields: its tonal parts drop on the devices still to move
+      if opt.policy == "a_yields" then
+        for k = tr.step + 1, #opt.steps do
+          local d = opt.steps[k].device
+          local st = d and Player.live[d]
+          if st and st.song ~= tr.to then states[d] = with_muted(st, not_rhythmic) end
+        end
       end
     end
   end
+
   if not next(states) then return end
   Player.play(states, function()
     if last then Player.song, Player.current, Player.transition = tr.to, tr.entry, nil end

@@ -166,20 +166,24 @@ function redraw()
       -- the plan: who yields, then the devices in order
       screen.level(tr.step == 0 and 15 or 6)
       screen.move(0, 19)
-      screen.text(t("p_" .. opt.policy) .. (opt.recommended and " *" or ""))
+      screen.text(t(opt.strip and ("p_strip_" .. opt.strip) or ("p_" .. opt.policy)) .. (opt.recommended and " *" or ""))
       if tr.step == 0 and #tr.options > 1 then
         screen.level(3)
         screen.move(128, 19)
         screen.text_right("E3 " .. tr.option .. "/" .. #tr.options)
       end
-      for k, id in ipairs(opt.order) do
-        local y = 21 + k * 9
+      -- up to 4 steps fit: keep the next one in view
+      local first = math.max(1, math.min(tr.step, #opt.steps - 3))
+      for k = first, math.min(#opt.steps, first + 3) do
+        local s = opt.steps[k]
+        local y = 21 + (k - first + 1) * 9
         local done = k <= tr.step
         local nxt = k == tr.step + 1
         screen.level(nxt and 15 or (done and 3 or 7))
         screen.move(0, y)
-        screen.text((done and "x " or (nxt and "> " or "  ")) .. id .. " " .. (Player.devices[id].name or ""))
-        if id == tr.anchor then
+        local label = s.kind == "move" and (s.device .. " " .. (Player.devices[s.device].name or "")) or t("s_" .. s.kind .. "_" .. opt.strip)
+        screen.text((done and "x " or (nxt and "> " or "  ")) .. label)
+        if s.kind == "move" and s.device == tr.anchor then
           screen.move(128, y)
           screen.text_right(t("anchor"))
         end
