@@ -1,0 +1,211 @@
+-- liveset
+-- play your live set:
+-- patterns, mutes, snapshots
+--
+-- E1 page · E2 select
+-- K3 load / launch
+-- K2 back / cancel
+--
+-- edit the set in a browser:
+-- http://norns.local:8080
+
+local Player = include("liveset/lib/player")
+local t = include("liveset/lib/i18n")
+
+local PAGES = { "projects", "songs", "sections" }
+local page = 1
+local sel = { projects = 1, songs = 1, sections = 1 }
+local projects = {}
+local beat_blink = false
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+local function list_for(p)
+  if p == "projects" then return projects end
+  if p == "songs" then return Player.project and Player.project.songs or {} end
+  if p == "sections" then return Player.song and Player.song.sections or {} end
+  return {}
+end
+
+-- word-wrap for the 128 px screen
+local function wrap(text, width)
+  local lines, line = {}, ""
+  for word in (text or ""):gmatch("%S+") do
+    if #line + #word + 1 > width then
+      table.insert(lines, line)
+      line = word
+    else
+      line = (line == "") and word or (line .. " " .. word)
+    end
+  end
+  if line ~= "" then table.insert(lines, line) end
+  return lines
+end
+
+local function header(left, right)
+  screen.level(15)
+  screen.move(0, 7)
+  screen.text(left)
+  if right then
+    screen.move(128, 7)
+    screen.text_right(right)
+  end
+  screen.level(2)
+  screen.move(0, 10)
+  screen.line(128, 10)
+  screen.stroke()
+end
+
+local function draw_list(items, selected, label_of, marker_of, top, rows)
+  local first = clamp(selected - math.floor(rows / 2), 1, math.max(1, #items - rows + 1))
+  for r = 0, rows - 1 do
+    local i = first + r
+    local it = items[i]
+    if not it then break end
+    local y = top + r * 9
+    if i == selected then
+      screen.level(15)
+      screen.rect(0, y - 7, 128, 9)
+      screen.fill()
+      screen.level(0)
+    else
+      screen.level(5)
+    end
+    screen.move(2, y)
+    screen.text((marker_of and marker_of(i) or " ") .. " " .. label_of(it))
+  end
+end
+
+function redraw()
+  screen.clear()
+  screen.font_face(1)
+  screen.font_size(8)
+  local p = PAGES[page]
+
+  if p == "projects" then
+    header(t("projects"))
+    if #projects == 0 then
+      screen.level(5)
+      screen.move(0, 30) screen.text(t("no_projects"))
+      screen.move(0, 42) screen.text(t("open_editor"))
+    else
+      draw_list(projects, sel.projects, function(it) return it.name end, nil, 20, 5)
+      screen.level(3)
+      screen.move(0, 63) screen.text(projects[sel.projects].category)
+    end
+
+  elseif p == "songs" then
+    header(t("songs"), Player.project and Player.project.name or "")
+    local songs = list_for("songs")
+    if #songs == 0 then
+      screen.level(5) screen.move(0, 30) screen.text(t("no_songs"))
+    else
+      draw_list(songs, sel.songs, function(s) return s.title end,
+        function(i) return (Player.song == songs[i]) and ">" or " " end, 20, 4)
+      local s = songs[sel.songs]
+      screen.level(4)
+      screen.move(0, 62)
+      screen.text((s.bpm or "") .. " bpm")
+      screen.move(128, 62)
+      screen.text_right(s.camelot or "")
+    end
+
+  elseif p == "sections" then
+    local song = Player.song
+    local status = Player.running and (beat_blink and "*" or " ") or t("stopped")
+    header(song and song.title or "-", (song and song.bpm or "") .. " " .. status)
+    local secs = list_for("sections")
+    if #secs == 0 then
+      screen.level(5) screen.move(0, 30) screen.text(t("no_sections"))
+    else
+      draw_list(secs, sel.sections, function(s) return s.name end, function(i)
+        if Player.armed == i then return beat_blink and "~" or " " end
+        if Player.current == i then return ">" end
+        return " "
+      end, 20, 3)
+      -- reminder of the selected section
+      screen.level(4)
+      local lines = wrap(secs[sel.sections].note, 25)
+      for k = 1, math.min(2, #lines) do
+        screen.move(0, 46 + k * 8)
+        screen.text(lines[k])
+      end
+      if Player.armed then
+        screen.level(15)
+        screen.move(128, 63)
+        screen.text_right(t("armed"))
+      end
+    end
+  end
+  screen.update()
+end
+
+function enc(n, d)
+  if n == 1 then
+    page = clamp(page + d, 1, #PAGES)
+  elseif n == 2 then
+    local p = PAGES[page]
+    sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
+  end
+  redraw()
+end
+
+function key(n, z)
+  if z == 0 then return end
+  local p = PAGES[page]
+  if n == 3 then
+    if p == "projects" and projects[sel.projects] then
+      local it = projects[sel.projects]
+      if Player.load_project(it.category, it.name) then
+        sel.songs, page = 1, 2
+      end
+    elseif p == "songs" and #list_for("songs") > 0 then
+      Player.select_song(sel.songs)
+      sel.sections, page = 1, 3
+    elseif p == "sections" and #list_for("sections") > 0 then
+      Player.launch(sel.sections)
+    end
+  elseif n == 2 then
+    if p == "sections" and Player.armed then
+      Player.cancel()
+    else
+      page = clamp(page - 1, 1, #PAGES)
+    end
+  end
+  redraw()
+end
+
+function init()
+  Player.log = function(msg) print("liveset: " .. msg) end
+  Player.on_change = function() redraw() end
+  Player.load_devices()
+  Player.connect()
+  projects = Player.list_projects()
+
+  clock.transport.start = function() Player.running = true redraw() end
+  clock.transport.stop = function() Player.running = false Player.cancel() redraw() end
+
+  -- reopen the last project
+  local c, n = Player.last_project()
+  if c then
+    for i, it in ipairs(projects) do
+      if it.category == c and it.name == n and Player.load_project(c, n) then
+        sel.projects, page = i, 2
+      end
+    end
+  end
+
+  clock.run(function()
+    while true do
+      clock.sync(1)
+      beat_blink = not beat_blink
+      redraw()
+    end
+  end)
+  redraw()
+end
+
+function cleanup()
+  clock.transport.start = nil
+  clock.transport.stop = nil
+end

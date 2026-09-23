@@ -1,0 +1,298 @@
+-- liveset player: sends pattern changes, mutes and parameter snapshots so they land
+-- when each device actually switches pattern. Device behaviour comes from
+-- devices.json profiles; nothing here is specific to one brand.
+
+local json = include("liveset/lib/json")
+
+local Player = {}
+
+local DATA = _path.data .. "liveset/"
+local ECHO_TIMEOUT_BEATS = 128   -- give up waiting for an echo after this
+
+Player.devices = {}      -- id -> profile (+ .midi, .port)
+Player.order = {}
+Player.project = nil
+Player.song = nil
+Player.current = nil     -- index of the playing section
+Player.armed = nil       -- index of the section waiting to start
+Player.pending = {}      -- device id -> true while waiting for its echo
+Player.pattern_now = {} -- device id -> pattern name currently playing
+Player.running = false
+Player.on_change = function() end
+Player.log = function(msg) print("liveset: " .. msg) end
+
+-- ---------- loading ----------
+
+function Player.load_devices()
+  local d = json.read(DATA .. "devices.json") or { devices = {}, order = {} }
+  Player.devices = d.devices or {}
+  Player.order = d.order or {}
+  if #Player.order == 0 then
+    for id in pairs(Player.devices) do table.insert(Player.order, id) end
+    table.sort(Player.order)
+  end
+end
+
+function Player.list_projects()
+  local out = {}
+  local cats = util.scandir(DATA)
+  for _, c in ipairs(cats) do
+    if c:sub(-1) == "/" and c:sub(1, 1) ~= "." then
+      local cat = c:sub(1, -2)
+      for _, f in ipairs(util.scandir(DATA .. c)) do
+        if f:match("%.json$") then
+          table.insert(out, { category = cat, name = f:gsub("%.json$", "") })
+        end
+      end
+    end
+  end
+  return out
+end
+
+function Player.load_project(category, name)
+  Player.project = json.read(DATA .. category .. "/" .. name .. ".json")
+  Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
+  if Player.project then
+    local f = io.open(DATA .. "last.txt", "w")
+    if f then f:write(category .. "\n" .. name .. "\n") f:close() end
+  end
+  return Player.project ~= nil
+end
+
+function Player.last_project()
+  local f = io.open(DATA .. "last.txt", "r")
+  if not f then return nil end
+  local c, n = f:read("*l"), f:read("*l")
+  f:close()
+  return c, n
+end
+
+function Player.select_song(i)
+  Player.song = Player.project and Player.project.songs[i] or nil
+  Player.current, Player.armed, Player.pending = nil, nil, {}
+end
+
+-- ---------- MIDI ----------
+
+local function relay_targets(master_id)
+  local out = {}
+  for _, id in ipairs(Player.order) do
+    local d = Player.devices[id]
+    if id ~= master_id and d.clock == "follower" and d.midi then table.insert(out, d.midi) end
+  end
+  return out
+end
+
+local RELAY = { clock = true, start = true, stop = true, continue = true }
+
+function Player.connect()
+  local master
+  for _, id in ipairs(Player.order) do
+    local d = Player.devices[id]
+    d.midi, d.port = nil, nil
+    for i = 1, 16 do
+      local name = midi.vports[i].name or ""
+      if d.port_match and name:find(d.port_match, 1, true) then
+        d.port = i
+        d.midi = midi.connect(i)
+        break
+      end
+    end
+    if d.port then
+      Player.log(id .. " on port " .. d.port)
+      if d.clock == "master" then master = id end
+      params:set("clock_midi_out_" .. d.port, 0)
+    else
+      Player.log(id .. " not connected")
+    end
+  end
+
+  for _, id in ipairs(Player.order) do
+    local d = Player.devices[id]
+    if d.midi then
+      local targets = (id == master) and relay_targets(master) or {}
+      d.midi.event = function(data)
+        local msg = midi.to_msg(data)
+        if RELAY[msg.type] then
+          for _, t in ipairs(targets) do t:send(data) end
+          return
+        end
+        if msg.type == "program_change" and d.pattern and msg.ch == d.pattern.channel then
+          Player.on_echo(id, msg.val)
+        end
+      end
+    end
+  end
+
+  if master then
+    params:set("clock_source", 2)                                -- midi
+    params:set("clock_midi_in", Player.devices[master].port + 2) -- options: all, none, 1..16
+  end
+end
+
+-- ---------- patterns ----------
+
+local function pattern_to_pc(d, name)
+  local f = d.pattern and d.pattern.format or { type = "number", first = 1, count = 128 }
+  local base = d.pattern and d.pattern.base or 0
+  if f.type == "banks" then
+    local bank = f.banks:find(name:sub(1, 1), 1, true)
+    local n = tonumber(name:sub(2))
+    if not bank or not n then return nil end
+    return (bank - 1) * f.per_bank + (n - 1) + base
+  end
+  local n = tonumber(name)
+  return n and (n - f.first + base) or nil
+end
+
+local function pc_to_pattern(d, pc)
+  local f = d.pattern and d.pattern.format or { type = "number", first = 1, count = 128 }
+  local v = pc - (d.pattern and d.pattern.base or 0)
+  if f.type == "banks" then
+    local b = v // f.per_bank
+    return f.banks:sub(b + 1, b + 1) .. string.format("%0" .. #tostring(f.per_bank) .. "d", v % f.per_bank + 1)
+  end
+  return tostring(v + f.first)
+end
+
+-- ---------- applying a section ----------
+
+local function send_cc(d, channel, cc, value)
+  if d.midi and channel and cc then d.midi:cc(cc, value, channel) end
+end
+
+local function track_channel(d, track)
+  if d.addressing == "channel_per_track" then return track end
+  return d.channel
+end
+
+-- every track of the song on this device gets an explicit state: a manual mute
+-- never survives a section change
+function Player.apply_device(id, sec)
+  local d = Player.devices[id]
+  local song = Player.song
+  if not (d and song) then return end
+  local muted = sec.muted or {}
+  for _, tr in ipairs(song.tracks) do
+    if tr.device == id and d.mute and d.mute.mode == "cc" then
+      local v = muted[tr.id] and d.mute.muted or d.mute.unmuted
+      send_cc(d, track_channel(d, tr.track), d.mute.cc, v)
+    end
+  end
+  for _, p in ipairs(sec.params or {}) do
+    for _, tr in ipairs(song.tracks) do
+      if tr.id == p.track and tr.device == id then
+        local cc = d.params and d.params[p.param]
+        send_cc(d, track_channel(d, tr.track), cc, math.floor(p.value or 0))
+      end
+    end
+  end
+end
+
+local function song_devices()
+  local seen, out = {}, {}
+  for _, tr in ipairs(Player.song.tracks) do
+    if not seen[tr.device] then seen[tr.device] = true end
+  end
+  for _, id in ipairs(Player.order) do if seen[id] then table.insert(out, id) end end
+  return out
+end
+
+local function finish(i)
+  Player.current, Player.armed, Player.pending = i, nil, {}
+  Player.on_change()
+end
+
+function Player.launch(i)
+  local song = Player.song
+  if not song or not song.sections[i] then return end
+  local sec = song.sections[i]
+  Player.armed, Player.pending = i, {}
+
+  local waiting = false
+  for _, id in ipairs(song_devices()) do
+    local d = Player.devices[id]
+    local want = sec.patterns and sec.patterns[id]
+    if want and want ~= Player.pattern_now[id] and d.midi and d.pattern and d.pattern.mode == "program_change" then
+      local pc = pattern_to_pc(d, want)
+      if pc then
+        d.midi:program_change(pc, d.pattern.channel)
+        if Player.running and d.pattern.switch == "echo" then
+          Player.pending[id] = true
+          waiting = true
+        else
+          Player.pattern_now[id] = want
+        end
+      end
+    end
+  end
+  Player.on_change()
+
+  if not Player.running then
+    -- stopped: the device switches at once; let it reload its kit before the CCs
+    clock.run(function()
+      clock.sleep(0.15)
+      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
+      finish(i)
+    end)
+    return
+  end
+
+  if not waiting then
+    -- same patterns everywhere: switch at the next bar
+    clock.run(function()
+      clock.sync(4)
+      if Player.armed ~= i then return end
+      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
+      finish(i)
+    end)
+    return
+  end
+
+  -- safety net: never wait forever for an echo
+  clock.run(function()
+    clock.sleep(clock.get_beat_sec() * ECHO_TIMEOUT_BEATS)
+    if Player.armed == i and next(Player.pending) then
+      Player.log("no pattern echo, applying anyway")
+      for _, id in ipairs(song_devices()) do Player.apply_device(id, sec) end
+      finish(i)
+    end
+  end)
+end
+
+-- a device announced its switch: apply on the next beat (the switch itself)
+function Player.on_echo(id, pc)
+  local d = Player.devices[id]
+  Player.pattern_now[id] = pc_to_pattern(d, pc)
+  local i = Player.armed
+  if not (i and Player.pending[id]) then Player.on_change() return end
+  local sec = Player.song.sections[i]
+  Player.pending[id] = nil
+  clock.run(function()
+    clock.sync(1)
+    if Player.armed ~= i then return end
+    Player.apply_device(id, sec)
+    -- devices whose pattern does not change switch with the first echo
+    for _, other in ipairs(song_devices()) do
+      local want = sec.patterns and sec.patterns[other]
+      if other ~= id and not Player.pending[other] and (not want or want == Player.pattern_now[other]) and not Player["_applied_" .. other] then
+        Player.apply_device(other, sec)
+        Player["_applied_" .. other] = true
+      end
+    end
+    if not next(Player.pending) then
+      for _, other in ipairs(Player.order) do Player["_applied_" .. other] = nil end
+      finish(i)
+    else
+      Player.on_change()
+    end
+  end)
+end
+
+function Player.cancel()
+  Player.armed, Player.pending = nil, {}
+  for _, other in ipairs(Player.order) do Player["_applied_" .. other] = nil end
+  Player.on_change()
+end
+
+return Player
