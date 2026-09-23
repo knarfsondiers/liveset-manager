@@ -204,9 +204,27 @@ tbody td { background: color-mix(in srgb, var(--plate) 55%, var(--panel)); text-
 .empty-grid { padding: 36px 20px; text-align: center; }
 .empty-grid p { color: var(--ink-soft); margin: 0 0 14px; }
 
+/* ---------- faceplate (track layout as on the device) ---------- */
+.faceplate { display: grid; gap: 6px; margin-bottom: 10px; }
+.faceplate-name { font-size: 14px; color: var(--ink-soft); }
+.faceplate-name strong { color: var(--ink); }
+.faceplate-keys { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px; max-width: calc(var(--cols) * 76px); }
+.fkey {
+  display: grid; align-content: space-between; gap: 2px; min-height: 52px; padding: 5px 6px; cursor: pointer; text-align: left;
+  background: var(--key-off); border: 1px solid var(--key-off-edge); border-radius: 5px;
+  box-shadow: 0 2px 0 var(--key-off-edge);
+}
+.fkey .fnum { font-weight: 700; font-size: 13px; color: var(--ink-soft); }
+.fkey .fname { font-size: 12px; font-weight: 600; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fkey.used { background: var(--c); border-color: color-mix(in srgb, var(--c) 70%, #000); box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 60%, #000); }
+.fkey.used .fnum, .fkey.used .fname { color: #1b1b1b; }
+.fkey.current { outline: 3px solid var(--ink); outline-offset: 2px; }
+.fkey:hover { filter: brightness(1.06); }
+.fkey:active { transform: translateY(2px); box-shadow: none; }
+
 /* ---------- dialog ---------- */
 dialog {
-  border: 1px solid var(--plate-edge); border-radius: 12px; padding: 0; width: min(560px, calc(100vw - 24px));
+  border: 1px solid var(--plate-edge); border-radius: 12px; padding: 0; width: min(680px, calc(100vw - 24px));
   background: var(--plate); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35);
 }
 dialog::backdrop { background: rgba(20,22,26,.5); }

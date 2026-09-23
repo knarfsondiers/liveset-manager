@@ -140,7 +140,7 @@ const dlg = () => document.getElementById("dialog");
 function openDialog(build) {
   const d = dlg();
   d.replaceChildren(build(() => d.close()));
-  d.showModal();
+  if (!d.open) d.showModal();
 }
 dlg().addEventListener("close", () => render());
 
@@ -429,51 +429,64 @@ function addSection(song) {
   editSection(song, song.sections.length - 1);
 }
 
+// ---------- device faceplate ----------
+// Tracks laid out as on the device itself (profile "layout.columns", e.g. 2 rows of 8).
+function faceplate(song, device, { current, onPick }) {
+  const d = dev(device);
+  const cols = (d.layout && d.layout.columns) || Math.min(d.tracks, 8);
+  const byNum = new Map(song.tracks.filter((x) => x.device === device).map((x) => [x.track, x]));
+  return h("div", { class: "faceplate" },
+    h("div", { class: "faceplate-name" }, h("strong", {}, device), " ", d.name || ""),
+    h("div", { class: "faceplate-keys", style: "--cols:" + cols },
+      Array.from({ length: d.tracks }, (_, k) => {
+        const n = k + 1, used = byNum.get(n), isCurrent = current && current.device === device && current.track === n;
+        return h("button", {
+          type: "button",
+          class: "fkey" + (used ? " used mix-" + used.mix : "") + (isCurrent ? " current" : ""),
+          "aria-pressed": isCurrent ? "true" : "false",
+          title: used ? addr(used) + " — " + (used.name || "") : device + " " + n,
+          onclick: () => onPick(device, n, used),
+        }, h("span", { class: "fnum" }, n), h("span", { class: "fname" }, used ? used.name || "·" : ""));
+      })));
+}
+
 function addTrack(song) {
-  // next free track on the first device that still has one
-  let pick = null;
-  for (const d of S.deviceOrder) {
-    const used = new Set(song.tracks.filter((x) => x.device === d).map((x) => x.track));
-    for (let n = 1; n <= dev(d).tracks; n++) if (!used.has(n)) { pick = { device: d, track: n }; break; }
-    if (pick) break;
-  }
-  pick = pick || { device: S.deviceOrder[0], track: 1 };
-  const tr = { id: uid(), device: pick.device, track: pick.track, name: "", mix: "instrument", nature: "auto", note: "" };
-  song.tracks.push(tr);
-  sortTracks(song);
-  touch();
-  editTrack(song, tr);
+  openDialog((close) => h("form", { class: "dlg wide", method: "dialog" },
+    h("h2", {}, t("song.addtrack")),
+    h("p", { class: "sub", style: "margin:0" }, t("track.pick")),
+    S.deviceOrder.map((d) => faceplate(song, d, { onPick: (device, n, used) => {
+      if (used) { editTrack(song, used); return; }
+      const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+      song.tracks.push(tr);
+      sortTracks(song);
+      touch();
+      editTrack(song, tr);
+    } })),
+    h("div", { class: "dlg-actions" }, h("span"), h("button", { class: "btn primary", type: "submit" }, t("btn.done")))));
 }
 
 function editTrack(song, tr) {
   openDialog((close) => {
-    const warn = h("p", { class: "warn", hidden: true });
-    const numSel = h("select", { onchange: (e) => { tr.track = +e.target.value; changed(); } });
-    function fillNumbers() {
-      numSel.replaceChildren(...Array.from({ length: dev(tr.device).tracks }, (_, i) =>
-        h("option", { value: i + 1, selected: tr.track === i + 1 }, i + 1)));
+    const title = h("h2", {}, t("track.title") + " " + addr(tr));
+    const plates = h("div", {});
+    function drawPlates() {
+      plates.replaceChildren(...S.deviceOrder.map((d) => faceplate(song, d, { current: tr, onPick: (device, n, used) => {
+        if (used && used !== tr) return;            // taken by another track of this song
+        tr.device = device; tr.track = n;
+        sortTracks(song); touch();
+        title.textContent = t("track.title") + " " + addr(tr);
+        drawPlates();
+      } })));
     }
-    function changed() {
-      sortTracks(song); touch();
-      const other = song.tracks.find((x) => x !== tr && x.device === tr.device && x.track === tr.track);
-      warn.hidden = !other;
-      if (other) warn.textContent = t("track.duplicate", { addr: addr(tr), name: other.name || addr(other) });
-    }
-    fillNumbers();
-    changed();
-    return h("form", { class: "dlg", method: "dialog" },
-      h("h2", {}, t("track.title") + " " + addr(tr)),
-      h("div", { class: "field-row" },
-        h("label", { class: "field" }, h("span", {}, t("track.device")),
-          h("select", { onchange: (e) => { tr.device = e.target.value; tr.track = Math.min(tr.track, dev(tr.device).tracks); fillNumbers(); changed(); } },
-            S.deviceOrder.map((d) => h("option", { value: d, selected: d === tr.device }, d + " — " + (dev(d).name || d))))),
-        h("label", { class: "field" }, h("span", {}, t("track.number")), numSel)),
-      warn,
+    drawPlates();
+    return h("form", { class: "dlg wide", method: "dialog" },
+      title,
+      h("div", { class: "field" }, h("span", {}, t("track.where")), plates),
       h("label", { class: "field" }, h("span", {}, t("track.name")),
         h("input", { type: "text", value: tr.name, autofocus: true, oninput: (e) => { tr.name = e.target.value; touch(); } })),
       h("div", { class: "field-row" },
         h("label", { class: "field" }, h("span", {}, t("track.mix")),
-          h("select", { onchange: (e) => { tr.mix = e.target.value; touch(); } },
+          h("select", { onchange: (e) => { tr.mix = e.target.value; touch(); drawPlates(); } },
             MIX.map((m) => h("option", { value: m, selected: m === tr.mix }, t("mix." + m))))),
         h("label", { class: "field" }, h("span", {}, t("track.nature")),
           h("select", { onchange: (e) => { tr.nature = e.target.value; touch(); } },

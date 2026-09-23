@@ -1,6 +1,9 @@
 {
  "version": 1,
- "order": ["DT", "DN"],
+ "order": [
+  "DT",
+  "DN"
+ ],
  "devices": {
   "DT": {
    "name": "Digitakt II",
@@ -12,28 +15,67 @@
     "mode": "program_change",
     "channel": 16,
     "base": 0,
-    "format": {"type": "banks", "banks": "ABCDEFGH", "per_bank": 16},
+    "format": {
+     "type": "banks",
+     "banks": "ABCDEFGH",
+     "per_bank": 16
+    },
     "switch": "echo",
     "reloads_on_switch": true
    },
-   "mute": {"mode": "cc", "cc": 94, "muted": 1, "unmuted": 0},
-   "level": {"mode": "cc", "cc": 95},
+   "mute": {
+    "mode": "cc",
+    "cc": 94,
+    "muted": 1,
+    "unmuted": 0
+   },
+   "level": {
+    "mode": "cc",
+    "cc": 95
+   },
    "fx_channel": null,
    "params": {
-    "tune": 16, "sample_level": 23,
-    "cutoff": 74, "filter_f": 75, "filter_g": 76, "filter_env": 77,
-    "filter_attack": 70, "filter_decay": 71,
-    "amp_attack": 79, "amp_hold": 80, "amp_decay": 81, "amp_release": 83,
-    "pan": 90, "volume": 89,
-    "delay_send": 84, "reverb_send": 85, "chorus_send": 12,
-    "bit_reduction": 54, "overdrive": 57, "srr": 55,
-    "lfo1_speed": 102, "lfo1_depth": 109, "lfo2_speed": 112, "lfo2_depth": 119,
-    "lfo3_speed": 78, "lfo3_depth": 86
+    "tune": 16,
+    "sample_level": 23,
+    "cutoff": 74,
+    "filter_f": 75,
+    "filter_g": 76,
+    "filter_env": 77,
+    "filter_attack": 70,
+    "filter_decay": 71,
+    "amp_attack": 79,
+    "amp_hold": 80,
+    "amp_decay": 81,
+    "amp_release": 83,
+    "pan": 90,
+    "volume": 89,
+    "delay_send": 84,
+    "reverb_send": 85,
+    "chorus_send": 12,
+    "bit_reduction": 54,
+    "overdrive": 57,
+    "srr": 55,
+    "lfo1_speed": 102,
+    "lfo1_depth": 109,
+    "lfo2_speed": 112,
+    "lfo2_depth": 119,
+    "lfo3_speed": 78,
+    "lfo3_depth": 86
    },
    "fx_params": {
-    "delay_time": 21, "delay_feedback": 24, "delay_mix": 28,
-    "reverb_decay": 30, "reverb_mix": 92, "chorus_mix": 14,
-    "comp_threshold": 111, "comp_mix": 118, "pattern_volume": 119, "master_overdrive": 17
+    "delay_time": 21,
+    "delay_feedback": 24,
+    "delay_mix": 28,
+    "reverb_decay": 30,
+    "reverb_mix": 92,
+    "chorus_mix": 14,
+    "comp_threshold": 111,
+    "comp_mix": 118,
+    "pattern_volume": 119,
+    "master_overdrive": 17
+   },
+   "layout": {
+    "columns": 8
    }
   },
   "DN": {
@@ -46,27 +88,69 @@
     "mode": "program_change",
     "channel": 16,
     "base": 0,
-    "format": {"type": "banks", "banks": "ABCDEFGH", "per_bank": 16},
+    "format": {
+     "type": "banks",
+     "banks": "ABCDEFGH",
+     "per_bank": 16
+    },
     "switch": "echo",
     "reloads_on_switch": true
    },
-   "mute": {"mode": "cc", "cc": 94, "muted": 1, "unmuted": 0},
-   "level": {"mode": "cc", "cc": 95},
+   "mute": {
+    "mode": "cc",
+    "cc": 94,
+    "muted": 1,
+    "unmuted": 0
+   },
+   "level": {
+    "mode": "cc",
+    "cc": 95
+   },
    "fx_channel": null,
    "params": {
-    "algorithm": 90, "ratio_c": 91, "ratio_a": 92, "ratio_b": 16,
-    "harmonics": 17, "detune": 18, "feedback": 19, "mix": 20,
-    "a_level": 78, "b_level": 82, "a_decay": 76, "b_decay": 80,
-    "cutoff": 23, "resonance": 24, "filter_env": 25, "base": 26, "width": 27,
-    "amp_attack": 104, "amp_decay": 105, "amp_release": 107,
-    "drive": 9, "pan": 10, "volume": 7,
-    "chorus_send": 12, "delay_send": 13, "reverb_send": 14,
-    "lfo1_speed": 28, "lfo1_depth": 29, "lfo2_speed": 30, "lfo2_depth": 31
+    "algorithm": 90,
+    "ratio_c": 91,
+    "ratio_a": 92,
+    "ratio_b": 16,
+    "harmonics": 17,
+    "detune": 18,
+    "feedback": 19,
+    "mix": 20,
+    "a_level": 78,
+    "b_level": 82,
+    "a_decay": 76,
+    "b_decay": 80,
+    "cutoff": 23,
+    "resonance": 24,
+    "filter_env": 25,
+    "base": 26,
+    "width": 27,
+    "amp_attack": 104,
+    "amp_decay": 105,
+    "amp_release": 107,
+    "drive": 9,
+    "pan": 10,
+    "volume": 7,
+    "chorus_send": 12,
+    "delay_send": 13,
+    "reverb_send": 14,
+    "lfo1_speed": 28,
+    "lfo1_depth": 29,
+    "lfo2_speed": 30,
+    "lfo2_depth": 31
    },
    "fx_params": {
-    "delay_time": 15, "delay_feedback": 18, "delay_mix": 20,
-    "reverb_decay": 74, "reverb_mix": 23, "chorus_mix": 14,
-    "master_overdrive": 29, "pattern_volume": 95
+    "delay_time": 15,
+    "delay_feedback": 18,
+    "delay_mix": 20,
+    "reverb_decay": 74,
+    "reverb_mix": 23,
+    "chorus_mix": 14,
+    "master_overdrive": 29,
+    "pattern_volume": 95
+   },
+   "layout": {
+    "columns": 4
    }
   }
  }
