@@ -41,6 +41,8 @@ window.I18N = {
 
     "song.bpm": "BPM",
     "song.key": "Key (Camelot)",
+    "song.quantize": "Mutes land",
+    "song.quantize.global": "As in settings",
     "song.nokey": "—",
     "song.pattern": "Pattern",
     "song.addtrack": "Add track",
@@ -161,6 +163,8 @@ window.I18N = {
 
     "song.bpm": "BPM",
     "song.key": "Tonalité (Camelot)",
+    "song.quantize": "Les mutes tombent",
+    "song.quantize.global": "Comme dans les réglages",
     "song.nokey": "—",
     "song.pattern": "Pattern",
     "song.addtrack": "Ajouter une piste",

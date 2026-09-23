@@ -65,6 +65,7 @@ end
 
 function Player.load_project(category, name)
   Player.project = json.read(DATA .. category .. "/" .. name .. ".json")
+  Player.key = { category = category, name = name }
   Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
   if Player.project then
     local f = io.open(DATA .. "last.txt", "w")
@@ -79,6 +80,25 @@ function Player.last_project()
   local c, n = f:read("*l"), f:read("*l")
   f:close()
   return c, n
+end
+
+-- re-read the project so edits made in the web editor apply without reloading
+function Player.refresh()
+  if not (Player.key and Player.project) then return end
+  local p = json.read(DATA .. Player.key.category .. "/" .. Player.key.name .. ".json")
+  if not p or p.rev == Player.project.rev then return end
+  local song_id = Player.song and Player.song.id
+  Player.project = p
+  if song_id then
+    Player.song = nil
+    for _, s in ipairs(p.songs) do if s.id == song_id then Player.song = s end end
+  end
+  Player.on_change()
+end
+
+function Player.quantize()
+  local q = Player.song and tonumber(Player.song.mute_quantize)
+  return q or Player.mute_quantize
 end
 
 function Player.select_song(i)
@@ -229,10 +249,12 @@ local function finish(i)
 end
 
 function Player.launch(i)
+  Player.load_settings()          -- picks up changes made in the web editor
+  Player.refresh()
   local song = Player.song
   if not song or not song.sections[i] then return end
   local sec = song.sections[i]
-  Player.load_settings()          -- picks up changes made in the web editor
+  local q = Player.quantize()
   Player.armed, Player.pending = i, {}
 
   local waiting = false
@@ -269,7 +291,7 @@ function Player.launch(i)
   -- pattern changes (kit reload) — those devices get everything again on their echo.
   do
     clock.run(function()
-      if Player.mute_quantize > 0 then clock.sync(Player.mute_quantize, -LEAD) end
+      if q > 0 then clock.sync(q, -LEAD) end
       if Player.armed ~= i then return end
       for _, id in ipairs(song_devices()) do
         Player.apply_mutes(id, sec)

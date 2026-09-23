@@ -143,6 +143,7 @@ end
 function enc(n, d)
   if n == 1 then
     page = clamp(page + d, 1, #PAGES)
+    Player.refresh()
   elseif n == 2 then
     local p = PAGES[page]
     sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
