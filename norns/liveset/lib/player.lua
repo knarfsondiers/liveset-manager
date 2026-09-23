@@ -18,10 +18,16 @@ Player.armed = nil       -- index of the section waiting to start
 Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
+Player.mute_timing = "immediate"  -- or "bar": mutes land on the next bar / pattern switch
 Player.on_change = function() end
 Player.log = function(msg) print("liveset: " .. msg) end
 
 -- ---------- loading ----------
+
+function Player.load_settings()
+  local s = json.read(DATA .. "settings.json") or {}
+  Player.mute_timing = s.mute_timing or "immediate"
+end
 
 function Player.load_devices()
   local d = json.read(DATA .. "devices.json") or { devices = {}, order = {} }
@@ -168,7 +174,7 @@ end
 
 -- every track of the song on this device gets an explicit state: a manual mute
 -- never survives a section change
-function Player.apply_device(id, sec)
+function Player.apply_mutes(id, sec)
   local d = Player.devices[id]
   local song = Player.song
   if not (d and song) then return end
@@ -179,6 +185,12 @@ function Player.apply_device(id, sec)
       send_cc(d, track_channel(d, tr.track), d.mute.cc, v)
     end
   end
+end
+
+function Player.apply_params(id, sec)
+  local d = Player.devices[id]
+  local song = Player.song
+  if not (d and song) then return end
   for _, p in ipairs(sec.params or {}) do
     for _, tr in ipairs(song.tracks) do
       if tr.id == p.track and tr.device == id then
@@ -187,6 +199,11 @@ function Player.apply_device(id, sec)
       end
     end
   end
+end
+
+function Player.apply_device(id, sec)
+  Player.apply_mutes(id, sec)
+  Player.apply_params(id, sec)
 end
 
 local function song_devices()
@@ -225,6 +242,15 @@ function Player.launch(i)
         end
       end
     end
+  end
+  -- mutes at once (default): a device's global mute survives its pattern switch.
+  -- Parameters wait for the switch only on devices whose pattern changes (kit reload).
+  if Player.running and Player.mute_timing ~= "bar" then
+    for _, id in ipairs(song_devices()) do
+      Player.apply_mutes(id, sec)
+      if not Player.pending[id] then Player.apply_params(id, sec) end
+    end
+    if not waiting then return finish(i) end
   end
   Player.on_change()
 

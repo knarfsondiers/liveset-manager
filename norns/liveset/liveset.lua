@@ -178,6 +178,7 @@ end
 function init()
   Player.log = function(msg) print("liveset: " .. msg) end
   Player.on_change = function() redraw() end
+  Player.load_settings()
   Player.load_devices()
   Player.connect()
   projects = Player.list_projects()
