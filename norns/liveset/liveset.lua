@@ -6,7 +6,7 @@
 -- K3 load / launch
 -- K2 back / cancel
 -- transition page: K3 pick a song,
--- then E2 + K3 move each device
+-- E3 other plans, K3 each move
 -- mix page: K3 cut a group,
 -- K2 learn a controller button
 --
@@ -161,21 +161,28 @@ function redraw()
   if p == "transition" then
     local tr = Player.transition
     if tr then
+      local opt = tr.options[tr.option]
       header("> " .. tr.to.title, t(tr.harmonic and "tonal" or "rhythmic"))
-      local devs = Player.transition_devices()
-      sel.device = clamp(sel.device or 1, 1, math.max(1, #devs))
-      for k, id in ipairs(devs) do
-        local y = 12 + k * 10
-        local moved = tr.moved[id]
-        if k == sel.device then
-          screen.level(15) screen.rect(0, y - 7, 128, 9) screen.fill() screen.level(0)
-        else
-          screen.level(moved and 3 or 8)
+      -- the plan: who yields, then the devices in order
+      screen.level(tr.step == 0 and 15 or 6)
+      screen.move(0, 19)
+      screen.text(t("p_" .. opt.policy) .. (opt.recommended and " *" or ""))
+      if tr.step == 0 and #tr.options > 1 then
+        screen.level(3)
+        screen.move(128, 19)
+        screen.text_right("E3 " .. tr.option .. "/" .. #tr.options)
+      end
+      for k, id in ipairs(opt.order) do
+        local y = 21 + k * 9
+        local done = k <= tr.step
+        local nxt = k == tr.step + 1
+        screen.level(nxt and 15 or (done and 3 or 7))
+        screen.move(0, y)
+        screen.text((done and "x " or (nxt and "> " or "  ")) .. id .. " " .. (Player.devices[id].name or ""))
+        if id == tr.anchor then
+          screen.move(128, y)
+          screen.text_right(t("anchor"))
         end
-        screen.move(2, y)
-        screen.text(id .. "  " .. (Player.devices[id].name or ""))
-        screen.move(126, y)
-        screen.text_right(moved and tr.to.title or (Player.song and Player.song.title or ""))
       end
       screen.level(Player.cue and (beat_blink and 15 or 4) or 5)
       screen.move(0, 63)
@@ -248,11 +255,11 @@ function enc(n, d)
     Player.refresh()
   elseif n == 2 then
     local p = PAGES[page]
-    if p == "transition" and Player.transition then
-      sel.device = clamp((sel.device or 1) + d, 1, math.max(1, #Player.transition_devices()))
-    else
+    if not (p == "transition" and Player.transition) then
       sel[p] = clamp(sel[p] + d, 1, math.max(1, #list_for(p)))
     end
+  elseif n == 3 and PAGES[page] == "transition" then
+    Player.transition_option(d)
   end
   redraw()
 end
@@ -273,11 +280,10 @@ function key(n, z)
       Player.launch(sel.sections)
     elseif p == "transition" then
       if Player.transition then
-        local id = Player.transition_devices()[sel.device or 1]
-        if id then Player.move_device(id) end
+        Player.next_move()
       else
         local it = transition_targets()[sel.transition]
-        if it then Player.start_transition(it.song) sel.device = 1 end
+        if it then Player.start_transition(it.song) end
       end
     elseif p == "mix" then
       local g = Player.MIX[sel.mix]
