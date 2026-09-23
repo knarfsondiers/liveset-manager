@@ -16,6 +16,7 @@ local AIDE = {
   BASCULE = { "lance le DT2 (play)", "K3 : PC au temps 2", "de la mesure suivante", "ecoute la bascule" },
 }
 
+local RELAIS = { clock = true, start = true, stop = true, continue = true }
 local test = 1
 local cible = 1            -- index de pattern 0..127 (1 = A02)
 local machines = {}        -- DT / DN -> { port, dev, nom }
@@ -68,6 +69,10 @@ local function trouver_machines()
       machines[id] = { port = i, dev = dev, nom = n }
       dev.event = function(data)
         local msg = midi.to_msg(data)
+        -- relais d'horloge : le DT2 est maitre, le DN suit via le Norns
+        if id == "DT" and machines.DN and RELAIS[msg.type] then
+          machines.DN.dev:send(data)
+        end
         if msg.type ~= "clock" then log(id .. " > " .. decrire(msg)) end
       end
       params:set("clock_midi_out_" .. i, 0)
@@ -137,7 +142,7 @@ function init()
   journal:write("\n=== " .. os.date("%Y-%m-%d %H:%M:%S") .. " ===\n")
   params:add_separator("liveset_lot0", "liveset lot 0")
   params:add_number("pc_ch_DT", "PC canal DT", 1, 16, 16)
-  params:add_number("pc_ch_DN", "PC canal DN", 1, 16, 10)
+  params:add_number("pc_ch_DN", "PC canal DN", 1, 16, 16)
   params:set("clock_source", 2)  -- midi
   trouver_machines()
   clock.run(function()
