@@ -24,6 +24,18 @@ local beat_blink = false
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
+-- Camelot code -> key name (English notation)
+local KEY_NAME = {
+  ["1A"] = "Abm", ["2A"] = "Ebm", ["3A"] = "Bbm", ["4A"] = "Fm", ["5A"] = "Cm", ["6A"] = "Gm",
+  ["7A"] = "Dm", ["8A"] = "Am", ["9A"] = "Em", ["10A"] = "Bm", ["11A"] = "F#m", ["12A"] = "Dbm",
+  ["1B"] = "B", ["2B"] = "F#", ["3B"] = "Db", ["4B"] = "Ab", ["5B"] = "Eb", ["6B"] = "Bb",
+  ["7B"] = "F", ["8B"] = "C", ["9B"] = "G", ["10B"] = "D", ["11B"] = "A", ["12B"] = "E",
+}
+local function key_label(k)
+  if not k or k == "" then return "-" end
+  return k .. " " .. (KEY_NAME[k] or "")
+end
+
 -- other songs of the project: harmonic and in tempo first, then the rest
 local function transition_targets()
   local out = {}
@@ -128,7 +140,7 @@ function redraw()
       screen.move(0, 62)
       screen.text((s.bpm or "") .. " bpm")
       screen.move(128, 62)
-      screen.text_right(s.camelot or "")
+      screen.text_right(key_label(s.camelot))
     end
 
   elseif p == "sections" then
@@ -195,7 +207,7 @@ function redraw()
       screen.move(128, 63)
       screen.text_right(t("abort"))
     else
-      header(t("transition"), Player.song and ((Player.song.camelot or "") .. " " .. (Player.song.bpm or "")) or "")
+      header(t("transition"), Player.song and (key_label(Player.song.camelot) .. " " .. (Player.song.bpm or "")) or "")
       local targets = transition_targets()
       if #targets == 0 then
         screen.level(5) screen.move(0, 30) screen.text(t("no_targets"))
@@ -208,7 +220,7 @@ function redraw()
         local it = targets[sel.transition]
         screen.level(4)
         screen.move(0, 63)
-        screen.text((it.song.camelot or "-") .. "  " .. (it.song.bpm or "") .. " bpm")
+        screen.text(key_label(it.song.camelot) .. "  " .. (it.song.bpm or "") .. " bpm")
         screen.move(128, 63)
         screen.text_right(t("choose"))
       end

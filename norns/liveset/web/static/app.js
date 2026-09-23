@@ -8,6 +8,14 @@ const MIX = ["kick", "bass", "drums", "instrument"];
 const NATURES = ["auto", "rhythmic", "tonal", "texture"];
 const CAMELOT = [];
 for (let n = 1; n <= 12; n++) for (const l of ["A", "B"]) CAMELOT.push(n + l);
+// Camelot code -> key name (English notation)
+const KEY_NAME = {
+  "1A": "Abm", "2A": "Ebm", "3A": "Bbm", "4A": "Fm", "5A": "Cm", "6A": "Gm",
+  "7A": "Dm", "8A": "Am", "9A": "Em", "10A": "Bm", "11A": "F#m", "12A": "Dbm",
+  "1B": "B", "2B": "F#", "3B": "Db", "4B": "Ab", "5B": "Eb", "6B": "Bb",
+  "7B": "F", "8B": "C", "9B": "G", "10B": "D", "11B": "A", "12B": "E",
+};
+const keyLabel = (k) => k ? k + " — " + KEY_NAME[k] : "";
 
 const S = {
   lang: "en",
@@ -133,7 +141,7 @@ function patternFormat(d) {
 function hasPatterns(d) { return !!(d.pattern && d.pattern.mode && d.pattern.mode !== "none"); }
 function addr(track) { return track.device + " " + track.track; }
 function camelotHue(k) { const n = parseInt(k, 10); return isNaN(n) ? 0 : ((n - 1) * 30 + 12) % 360; }
-function camelotTag(k) { return k ? h("span", { class: "camelot", style: "--h:" + camelotHue(k) }, k) : null; }
+function camelotTag(k) { return k ? h("span", { class: "camelot", style: "--h:" + camelotHue(k), title: KEY_NAME[k] }, k + " " + (KEY_NAME[k] || "")) : null; }
 
 // ---------- dialog ----------
 const dlg = () => document.getElementById("dialog");
@@ -348,7 +356,7 @@ function viewSong(id) {
     h("label", { class: "readout" }, h("span", {}, t("song.key")),
       h("select", { onchange: (e) => { song.camelot = e.target.value; touch(); render(); } },
         h("option", { value: "" }, t("song.nokey")),
-        CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, k)))),
+        CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, keyLabel(k))))),
   );
 
   mount(conflictBanner(), h("div", { class: "song" }, head, songBody(song)));
