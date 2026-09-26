@@ -6,9 +6,13 @@
 -- K3 load / launch
 -- K2 back / cancel
 -- transition page: K3 pick a song,
--- E3 other plans, K3 each move
+-- E3 force rhythmic, K3 each step
 -- mix page: K3 cut a group,
 -- K2 learn a controller button
+-- controls page: K3 learn the
+-- selected action from a button,
+-- E3 send it to a controller
+-- that learns (its learn mode)
 --
 -- edit the set in a browser:
 -- http://norns.local:8080
@@ -16,9 +20,9 @@
 local Player = include("liveset/lib/player")
 local t = include("liveset/lib/i18n")
 
-local PAGES = { "projects", "songs", "sections", "transition", "mix" }
+local PAGES = { "projects", "songs", "sections", "transition", "mix", "controls" }
 local page = 1
-local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1 }
+local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, controls = 1 }
 local projects = {}
 local beat_blink = false
 
@@ -57,6 +61,7 @@ local function list_for(p)
   if p == "sections" then return Player.song and Player.song.sections or {} end
   if p == "mix" then return Player.MIX end
   if p == "transition" then return transition_targets() end
+  if p == "controls" then return Player.ACTIONS end
   return {}
 end
 
@@ -75,6 +80,20 @@ local function wrap(text, width)
   return lines
 end
 
+local function action_label(a)
+  if a.action == "section" then return t(a.dir < 0 and "c_prev" or "c_next") end
+  return t("c_cut") .. " " .. t("mix_" .. a.group)
+end
+
+-- "port|ch|cc" -> "cc 20 ch1", "port|ch|n60" -> "note 60 ch1"
+local function control_label(k)
+  if not k then return "--" end
+  local ch, c = k:match("|(%d+)|([^|]+)$")
+  if not ch then return "?" end
+  local n = c:match("^n(%d+)$")
+  return (n and ("n" .. n) or ("cc" .. c)) .. " ch" .. ch
+end
+
 local function header(left, right)
   screen.level(15)
   screen.move(0, 7)
@@ -89,7 +108,8 @@ local function header(left, right)
   screen.stroke()
 end
 
-local function draw_list(items, selected, label_of, marker_of, top, rows)
+-- right_of: text at the right of a row; dim_of: row drawn dimmer
+local function draw_list(items, selected, label_of, marker_of, top, rows, right_of, dim_of)
   local first = clamp(selected - math.floor(rows / 2), 1, math.max(1, #items - rows + 1))
   for r = 0, rows - 1 do
     local i = first + r
@@ -102,10 +122,14 @@ local function draw_list(items, selected, label_of, marker_of, top, rows)
       screen.fill()
       screen.level(0)
     else
-      screen.level(5)
+      screen.level((dim_of and dim_of(i)) and 2 or 5)
     end
     screen.move(2, y)
     screen.text((marker_of and marker_of(i) or " ") .. " " .. label_of(it))
+    if right_of then
+      screen.move(126, y)
+      screen.text_right(right_of(i))
+    end
   end
 end
 
@@ -174,11 +198,10 @@ function redraw()
     local tr = Player.transition
     if tr then
       local opt = tr.options[tr.option]
-      header("> " .. tr.to.title, t(tr.harmonic and "tonal" or "rhythmic"))
-      -- the plan: who yields, then the devices in order
+      header("> " .. tr.to.title, key_label(tr.to.camelot))
       screen.level(tr.step == 0 and 15 or 6)
       screen.move(0, 19)
-      screen.text(t(opt.strip and ("p_strip_" .. opt.strip) or ("p_" .. opt.policy)) .. (opt.recommended and " *" or ""))
+      screen.text(t("p_" .. opt.kind))
       if tr.step == 0 and #tr.options > 1 then
         screen.level(3)
         screen.move(128, 19)
@@ -193,16 +216,18 @@ function redraw()
         local nxt = k == tr.step + 1
         screen.level(nxt and 15 or (done and 3 or 7))
         screen.move(0, y)
-        local label = s.kind == "move" and (s.device .. " " .. (Player.devices[s.device].name or "")) or t("s_" .. s.kind .. "_" .. opt.strip)
-        screen.text((done and "x " or (nxt and "> " or "  ")) .. label)
-        if s.kind == "move" and s.device == tr.anchor then
-          screen.move(128, y)
-          screen.text_right(t("anchor"))
-        end
+        -- steps name the song they act on: A (cut, stop) or B (layers, the rest)
+        local label
+        if s.kind == "layer" then label = s.device .. " : " .. t("l_" .. s.layer) .. " " .. tr.to.title
+        elseif s.kind == "extras" then label = t("s_extras") .. " " .. tr.to.title
+        else label = t("s_" .. s.kind) .. " " .. (tr.from and tr.from.title or "") end
+        label = (done and "x " or (nxt and "> " or "  ")) .. label
+        while #label > 4 and screen.text_extents(label) > 128 do label = label:sub(1, -2) end
+        screen.text(label)
       end
       screen.level(Player.cue and (beat_blink and 15 or 4) or 5)
       screen.move(0, 63)
-      screen.text(Player.cue and t("armed") or t("move"))
+      screen.text(Player.cue and t("armed") or t("next_step"))
       screen.level(3)
       screen.move(128, 63)
       screen.text_right(t("abort"))
@@ -213,14 +238,15 @@ function redraw()
         screen.level(5) screen.move(0, 30) screen.text(t("no_targets"))
       else
         sel.transition = clamp(sel.transition, 1, #targets)
-        draw_list(targets, sel.transition, function(it) return it.song.title end, function(i)
-          local it = targets[i]
-          return it.harmonic and (it.tempo and "*" or "~") or " "
-        end, 20, 4)
+        -- compatible keys first, marked and bright; clashing keys dimmed
+        draw_list(targets, sel.transition, function(it) return it.song.title end,
+          function(i) return targets[i].harmonic and "=" or " " end, 20, 4,
+          function(i) return (targets[i].song.camelot or "") .. (targets[i].tempo and "" or "!") end,
+          function(i) return not targets[i].harmonic end)
         local it = targets[sel.transition]
         screen.level(4)
         screen.move(0, 63)
-        screen.text(key_label(it.song.camelot) .. "  " .. (it.song.bpm or "") .. " bpm")
+        screen.text(t(it.harmonic and "harmonic" or "rhythmic") .. " " .. (it.song.bpm or "") .. (it.tempo and "" or "!"))
         screen.move(128, 63)
         screen.text_right(t("choose"))
       end
@@ -253,7 +279,7 @@ function redraw()
       screen.move(x + 16, 63)
       screen.text_center(cut and t("cut") or "")
     end
-    if Player.learning then
+    if Player.learning and Player.learning.action == "cut" then
       screen.level(15)
       screen.rect(0, 22, 128, 20)
       screen.fill()
@@ -261,6 +287,15 @@ function redraw()
       screen.move(64, 35)
       screen.text_center(t("learn_hint") .. " " .. t("mix_" .. Player.learning.group))
     end
+  end
+  if p == "controls" then
+    header(t("controls"), Player.learning and t("learn") or "")
+    draw_list(Player.ACTIONS, sel.controls, action_label, function(i)
+      return (Player.learning and Player.learning == Player.ACTIONS[i]) and (beat_blink and "~" or " ") or " "
+    end, 20, 5, function(i) return control_label(Player.control_for(Player.ACTIONS[i])) end)
+    screen.level(3)
+    screen.move(0, 63)
+    screen.text(Player.learning and t("learn_press") or t("learn_k3"))
   end
   screen.update()
 end
@@ -276,6 +311,8 @@ function enc(n, d)
     end
   elseif n == 3 and PAGES[page] == "transition" then
     Player.transition_option(d)
+  elseif n == 3 and PAGES[page] == "controls" then
+    Player.teach(Player.ACTIONS[sel.controls])
   end
   redraw()
 end
@@ -304,10 +341,15 @@ function key(n, z)
     elseif p == "mix" then
       local g = Player.MIX[sel.mix]
       Player.set_cut(g, not Player.cut[g])
+    elseif p == "controls" then
+      local a = Player.ACTIONS[sel.controls]
+      Player.learning = (Player.learning ~= a) and a or nil
     end
   elseif n == 2 then
     if p == "transition" and Player.transition then
       Player.abort_transition()
+    elseif p == "controls" and Player.learning then
+      Player.learning = nil
     elseif p == "mix" then
       if Player.learning then Player.learning = nil
       else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
@@ -323,6 +365,14 @@ end
 function init()
   Player.log = function(msg) print("liveset: " .. msg) end
   Player.on_change = function() redraw() end
+  Player.on_launch = function(i) sel.sections = i end
+  Player.on_transition_end = function(i)
+    for k, song in ipairs(Player.project and Player.project.songs or {}) do
+      if song == Player.song then sel.songs = k end
+    end
+    sel.sections, sel.transition, page = i, 1, 3
+    redraw()
+  end
   Player.load_settings()
   Player.load_devices()
 

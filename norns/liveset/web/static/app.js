@@ -6,6 +6,22 @@
 const NOTE_MAX = 75;
 const MIX = ["kick", "bass", "drums", "instrument"];
 const NATURES = ["auto", "rhythmic", "tonal", "texture"];
+// what a track plays: transitions only bring in the parts that were already playing
+const ROLES = ["kick", "snare", "hat", "cymbal", "perc", "bass", "lead", "chords", "pad", "arp", "vocal", "fx", "other"];
+// guessed from the track name, then from the mix group (same rules in lib/player.lua)
+const ROLE_WORDS = [
+  ["kick", /kick|\bbd\b|bass ?drum/], ["snare", /snare|clap|\bsd\b|\brim/], ["hat", /hat|\bhh\b/],
+  ["cymbal", /ride|crash|cymbal|\bcym/], ["perc", /perc|\btom|conga|bongo|shaker|tamb|cowbell|clave/],
+  ["bass", /bass|\bsub\b/], ["arp", /arp/], ["chords", /chord|stab|keys|piano|organ|\bep\b/],
+  ["pad", /pad|string|drone/], ["lead", /lead|melod|pluck|synth/], ["vocal", /vox|vocal|voice/],
+  ["fx", /\bfx|noise|riser|sweep|atmo|texture|sample/],
+];
+function guessRole(tr) {
+  const n = (tr.name || "").toLowerCase();
+  for (const [role, re] of ROLE_WORDS) if (re.test(n)) return role;
+  return { kick: "kick", bass: "bass", drums: "perc" }[tr.mix] || "other";
+}
+function roleOf(tr) { return tr.role || guessRole(tr); }
 const CAMELOT = [];
 for (let n = 1; n <= 12; n++) for (const l of ["A", "B"]) CAMELOT.push(n + l);
 // Camelot code -> key name (English notation)
@@ -508,11 +524,19 @@ function editTrack(song, tr) {
       } })));
     }
     drawPlates();
+    const roleSel = h("select", { onchange: (e) => { tr.role = e.target.value; touch(); } },
+      ROLES.map((r) => h("option", { value: r, selected: r === roleOf(tr) }, t("role." + r))));
     return h("form", { class: "dlg wide", method: "dialog" },
       title,
       h("div", { class: "field" }, h("span", {}, t("track.where")), plates),
       h("label", { class: "field" }, h("span", {}, t("track.name")),
-        h("input", { type: "text", value: tr.name, autofocus: true, oninput: (e) => { tr.name = e.target.value; touch(); } })),
+        h("input", { type: "text", value: tr.name, autofocus: true, oninput: (e) => {
+          const guessed = !tr.role || tr.role === guessRole(tr);   // not chosen by hand: follow the name
+          tr.name = e.target.value;
+          if (guessed) { tr.role = guessRole(tr); roleSel.value = tr.role; }
+          touch();
+        } })),
+      h("label", { class: "field" }, h("span", {}, t("track.role")), roleSel),
       h("div", { class: "field-row" },
         h("label", { class: "field" }, h("span", {}, t("track.mix")),
           h("select", { onchange: (e) => { tr.mix = e.target.value; touch(); drawPlates(); } },
