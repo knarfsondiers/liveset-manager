@@ -53,14 +53,66 @@ function Player.save_setting(key, value)
   json.write(DATA .. "settings.json", s)
 end
 
-function Player.load_devices()
+-- devices.json is the library of profiles; categories.json says which devices a
+-- category uses, in which order, and their clock role. A category without an entry
+-- uses the whole library, with each profile's own clock role.
+Player.library, Player.library_order = {}, {}
+Player.category = nil    -- category whose devices are in use
+
+local function read_library()
+  local f = io.open(DATA .. "devices.json", "r")
+  Player.library_text = f and f:read("*a") or ""
+  if f then f:close() end
   local d = json.read(DATA .. "devices.json") or { devices = {}, order = {} }
-  Player.devices = d.devices or {}
-  Player.order = d.order or {}
-  if #Player.order == 0 then
-    for id in pairs(Player.devices) do table.insert(Player.order, id) end
-    table.sort(Player.order)
+  Player.library = d.devices or {}
+  Player.library_order = d.order or {}
+  if #Player.library_order == 0 then
+    for id in pairs(Player.library) do table.insert(Player.library_order, id) end
+    table.sort(Player.library_order)
   end
+end
+
+function Player.load_devices()
+  read_library()
+  Player.use_category(Player.category, true)
+end
+
+local function category_devices(category)
+  local c = json.read(DATA .. "categories.json") or {}
+  local entry = category and c.categories and c.categories[category]
+  local out = {}
+  if entry and entry.devices then
+    for _, u in ipairs(entry.devices) do
+      if Player.library[u.id] then out[#out + 1] = { id = u.id, clock = u.clock } end
+    end
+  else
+    for _, id in ipairs(Player.library_order) do
+      out[#out + 1] = { id = id, clock = Player.library[id].clock }
+    end
+  end
+  return out
+end
+
+-- use the devices of a category; true when the set, a clock role or a profile changed
+-- (the caller then reconnects)
+function Player.use_category(category, force)
+  local want = category_devices(category)
+  local sig = { Player.library_text or "" }
+  for _, u in ipairs(want) do sig[#sig + 1] = u.id .. ":" .. tostring(u.clock) end
+  sig = table.concat(sig, ",")
+  Player.category = category
+  if not force and sig == Player.devices_sig then return false end
+  Player.devices_sig = sig
+  for _, d in pairs(Player.devices) do d.midi = nil end
+  Player.devices, Player.order = {}, {}
+  for _, u in ipairs(want) do
+    local d = {}
+    for k, v in pairs(Player.library[u.id]) do d[k] = v end
+    d.clock = u.clock or "none"
+    Player.devices[u.id] = d
+    Player.order[#Player.order + 1] = u.id
+  end
+  return true
 end
 
 function Player.list_projects()
@@ -84,10 +136,17 @@ function Player.load_project(category, name)
   Player.key = { category = category, name = name }
   Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
   if Player.project then
+    Player.load_devices_for(category)
     local f = io.open(DATA .. "last.txt", "w")
     if f then f:write(category .. "\n" .. name .. "\n") f:close() end
   end
   return Player.project ~= nil
+end
+
+-- the category's devices, reconnected if they differ from the ones in use
+function Player.load_devices_for(category)
+  read_library()
+  if Player.use_category(category) then Player.connect() end
 end
 
 function Player.last_project()
@@ -178,6 +237,13 @@ function Player.connect()
   local taken = {}
   for _, id in ipairs(Player.order) do
     if Player.devices[id].port then taken[Player.devices[id].port] = true end
+  end
+  -- a device of the library that this category does not use is not a controller either
+  for i = 1, 16 do
+    local name = midi.vports[i].name or ""
+    for _, p in pairs(Player.library) do
+      if p.port_match and name:find(p.port_match, 1, true) then taken[i] = true end
+    end
   end
   Player.controllers, Player.controller_midi = {}, {}
   for i = 1, 16 do
@@ -313,14 +379,18 @@ local function same_action(a, b)
   return a.action == b.action and a.group == b.group and a.dir == b.dir
 end
 
--- light a controller's button to show a state (0 or 127) on the CC it sends:
+-- light a controller's button to show a state (0 or 127) on the CC or note it sends:
 -- for a group, lit = the group plays
 function Player.feedback(action, value)
   for k, a in pairs(Player.controls) do
     if same_action(a, action) then
-      local name, ch, cc = k:match("^(.*)|(%d+)|(%d+)$")
-      for i, n in pairs(Player.controllers) do
-        if n == name and Player.controller_midi[i] then Player.controller_midi[i]:cc(tonumber(cc), value, tonumber(ch)) end
+      local name, ch, n, num = k:match("^(.*)|(%d+)|(n?)(%d+)$")
+      for i, port in pairs(Player.controllers) do
+        local m = Player.controller_midi[i]
+        if port == name and m then
+          if n == "n" then m:note_on(tonumber(num), value, tonumber(ch))
+          else m:cc(tonumber(num), value, tonumber(ch)) end
+        end
       end
     end
   end
@@ -404,7 +474,17 @@ function Player.on_control(port, ch, cc, val)
     return
   end
   local a = Player.controls[key]
-  if not a then return end
+  if not a then
+    -- maybe just mapped in the web editor (re-read at most once a second: encoders
+    -- that are not mapped send a stream of CCs)
+    local now = util.time()
+    if now - (Player.settings_read or 0) < 1 then return end
+    Player.settings_read = now
+    Player.load_settings()
+    a = Player.controls[key]
+    if not a then return end
+    Player.feedback_cuts()
+  end
   if a.action == "cut" then
     -- CC: high = plays, low = cut, so a lit latching button means the group plays
     -- (a momentary button cuts while released, an encoder cuts below half-way).

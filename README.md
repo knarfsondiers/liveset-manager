@@ -4,7 +4,14 @@ A live-set companion for dawless setups, running on [norns](https://monome.org/d
 
 Plan your set in a web editor served by norns — songs, sections, which pattern each device plays and which tracks are muted — then run it from norns on stage: pattern changes, mutes and parameter snapshots land exactly when each device switches pattern.
 
-Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute and level CCs, parameters). Profiles for the Elektron Digitakt II and Digitone ship as examples.
+Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. Profiles for the Elektron Digitakt II and Digitone ship as examples; the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
+
+- **Devices** — the library of profiles, shared by every project.
+- **Category** — a rig: which devices it uses, in which order, and which one is the clock master. A category never set up uses the whole library.
+- **Project** — one live set, in a category: songs, their tracks (device + track number) and sections.
+- **Controllers** — the buttons that launch sections and cut mix groups, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
+
+The **Guide** page of the editor draws all of this.
 
 > Status: early development. The web editor works; the norns script that plays the set is next.
 
@@ -19,7 +26,7 @@ norns/liveset/          → install as dust/code/liveset/
 norns/liveset-lot0/     MIDI test script used to validate device behaviour
 ```
 
-Data lives in `dust/data/liveset/` (device profiles, settings, one JSON file per project), so norns updates leave it in place.
+Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, `settings.json` with the controller mappings, one JSON file per project), so norns updates leave it in place.
 
 ## Install
 

@@ -35,8 +35,9 @@ const keyLabel = (k) => k ? k + " — " + KEY_NAME[k] : "";
 
 const S = {
   lang: "en",
-  devices: {},          // id -> profile
-  deviceOrder: [],
+  devices: {},          // device library: id -> profile (devices.json)
+  deviceOrder: [],      // library order
+  categories: {},       // category -> { devices: [{ id, clock }] } (categories.json)
   project: null,        // loaded project
   key: null,            // {c, p}
   dirty: false,
@@ -69,6 +70,8 @@ function h(tag, attrs, ...kids) {
   }
   return e;
 }
+// replaceChildren, skipping empty children as h() does
+function fill(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ---------- API ----------
@@ -154,6 +157,18 @@ function patternFormat(d) {
   }
   return { label: f.first + "–" + (f.first + f.count - 1), valid: (s) => /^\d+$/.test(s) && +s >= f.first && +s < f.first + f.count };
 }
+// devices a category plays with, in its order; without an entry, the whole library
+function categoryDevices(category) {
+  const c = S.categories[category];
+  if (!c) return S.deviceOrder.map((id) => ({ id, clock: dev(id).clock || "none" }));
+  return c.devices.filter((u) => S.devices[u.id]);
+}
+// devices shown for a song: its category's, plus any a track still sits on
+function songOrder(song) {
+  const ids = categoryDevices(S.project.category).map((u) => u.id);
+  for (const tr of song.tracks) if (!ids.includes(tr.device)) ids.push(tr.device);
+  return ids;
+}
 function hasPatterns(d) { return !!(d.pattern && d.pattern.mode && d.pattern.mode !== "none"); }
 function addr(track) { return track.device + " " + track.track; }
 function camelotHue(k) { const n = parseInt(k, 10); return isNaN(n) ? 0 : ((n - 1) * 30 + 12) % 360; }
@@ -188,16 +203,26 @@ function noteField(label, value, onInput) {
 function route() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (parts[0] === "settings") return { view: "settings" };
+  if (parts[0] === "machines") return { view: "machines" };
+  if (parts[0] === "guide") return { view: "guide" };
+  if (parts[0] === "controllers") return { view: "controllers" };
+  if (parts[0] === "c" && parts.length >= 2) return { view: "category", c: parts[1].replace(/\?new$/, ""), fresh: parts[1].endsWith("?new") };
   if (parts[0] === "p" && parts.length >= 3) return { view: parts[3] === "s" ? "song" : "project", c: parts[1], p: parts[2], song: parts[4] };
   return { view: "projects" };
 }
-const link = { project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeURIComponent(p),
+const link = { category: (c) => "#/c/" + encodeURIComponent(c),
+               project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeURIComponent(p),
                song: (c, p, id) => link.project(c, p) + "/s/" + id };
 
 async function load() {
   const r = route();
-  if (r.view === "settings") {
+  if (["settings", "machines", "guide", "category", "controllers"].includes(r.view)) {
     if (S.dirty) await flush();
+    S.project = null; S.key = null; S.conflict = false;
+    if (r.view === "machines") return viewMachines();
+    if (r.view === "guide") return viewGuide();
+    if (r.view === "controllers") return viewControllers();
+    if (r.view === "category") return viewCategory(r.c);
     return viewSettings();
   }
   if (r.view === "projects") {
@@ -260,8 +285,10 @@ async function viewProjects() {
   async function create(ev) {
     ev.preventDefault();
     try {
-      await api("POST", "project/create", { category: catInput.value.trim(), name: nameInput.value.trim() });
-      location.hash = link.project(catInput.value.trim(), nameInput.value.trim());
+      const c = catInput.value.trim();
+      await api("POST", "project/create", { category: c, name: nameInput.value.trim() });
+      // a new category: choose its devices first
+      location.hash = cats.includes(c) ? link.project(c, nameInput.value.trim()) : link.category(c) + "?new";
     } catch (e) { msg.hidden = false; msg.textContent = errText(e); }
   }
   async function act(kind, p) {
@@ -279,7 +306,10 @@ async function viewProjects() {
   }
 
   const groups = cats.map((c) => h("section", {},
-    h("h2", { class: "group-title" }, c),
+    h("div", { class: "group-head" },
+      h("h2", { class: "group-title" }, c),
+      h("span", { class: "facts" }, categoryDevices(c).map((u) => u.id).join(" · ") || t("category.nodevices")),
+      h("a", { class: "btn quiet small", href: link.category(c) }, t("category.machines"))),
     h("ul", { class: "rows plate" }, list.filter((p) => p.category === c).map((p) => h("li", {},
       h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
       h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })),
@@ -290,7 +320,7 @@ async function viewProjects() {
 
   mount(
     h("h1", { class: "page-title" }, t("projects.title")),
-    h("p", { class: "sub" }, t("projects.intro")),
+    h("p", { class: "sub" }, t("projects.intro"), " ", h("a", { href: "#/guide" }, t("projects.guide"))),
     list.length ? groups : h("p", { class: "empty plate" }, t("projects.empty")),
     h("form", { class: "inline-form", onsubmit: create },
       h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))),
@@ -302,7 +332,7 @@ async function viewProjects() {
 // ---------- view: project ----------
 function viewProject() {
   const P = S.project;
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: P.category }, { label: P.name }]);
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: P.category, href: link.category(P.category) }, { label: P.name }]);
   if (!S.dirty && !S.conflict) setSave("saved");
 
   const title = h("input", { type: "text", placeholder: t("project.newsong"), required: true });
@@ -346,11 +376,8 @@ function viewProject() {
 
 // ---------- view: song ----------
 function sortTracks(song) {
-  song.tracks.sort((a, b) => (S.deviceOrder.indexOf(a.device) - S.deviceOrder.indexOf(b.device)) || (a.track - b.track));
-}
-function songDevices(song) {
-  const used = new Set(song.tracks.map((tr) => tr.device));
-  return S.deviceOrder.filter((d) => used.has(d) && hasPatterns(dev(d)));
+  const order = songOrder(song);
+  song.tracks.sort((a, b) => (order.indexOf(a.device) - order.indexOf(b.device)) || (a.track - b.track));
 }
 
 function viewSong(id) {
@@ -380,7 +407,7 @@ function viewSong(id) {
 
 function usedDevices(song) {
   const used = new Set(song.tracks.map((tr) => tr.device));
-  return S.deviceOrder.filter((d) => used.has(d));
+  return songOrder(song).filter((d) => used.has(d));
 }
 
 function songBody(song) {
@@ -391,7 +418,9 @@ function songBody(song) {
     h("div", { class: "setup-head" },
       h("h2", { class: "block-title" }, t("song.tracks")),
       h("span", { class: "hint" }, t("song.tracks.hint"))),
-    h("div", { class: "plates" }, S.deviceOrder.map((d) => faceplate(song, d, { onPick: (device, n, used) => {
+    songOrder(song).length ? null : h("p", { class: "empty" }, t("song.nodevices"), " ",
+      h("a", { href: link.category(S.project.category) }, t("category.edit"))),
+    h("div", { class: "plates" }, songOrder(song).map((d) => faceplate(song, d, { onPick: (device, n, used) => {
       if (used) return editTrack(song, used);
       const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
       song.tracks.push(tr); sortTracks(song); touch(); editTrack(song, tr);
@@ -480,8 +509,10 @@ function faceplate(song, device, { current, onPick }) {
   const d = dev(device);
   const cols = (d.layout && d.layout.columns) || Math.min(d.tracks, 8);
   const byNum = new Map(song.tracks.filter((x) => x.device === device).map((x) => [x.track, x]));
-  return h("div", { class: "faceplate" },
-    h("div", { class: "faceplate-name" }, h("strong", {}, device), " ", d.name || ""),
+  const outside = !categoryDevices(S.project.category).some((u) => u.id === device);
+  return h("div", { class: "faceplate" + (outside ? " outside" : "") },
+    h("div", { class: "faceplate-name" }, h("strong", {}, device), " ", d.name || "",
+      outside ? h("span", { class: "flag" }, " " + t(S.devices[device] ? "device.outside" : "device.unknown")) : null),
     h("div", { class: "faceplate-keys", style: "--cols:" + cols },
       Array.from({ length: d.tracks }, (_, k) => {
         const n = k + 1, used = byNum.get(n), isCurrent = current && current.device === device && current.track === n;
@@ -499,7 +530,7 @@ function addTrack(song) {
   openDialog((close) => h("form", { class: "dlg wide", method: "dialog" },
     h("h2", {}, t("song.addtrack")),
     h("p", { class: "sub", style: "margin:0" }, t("track.pick")),
-    S.deviceOrder.map((d) => faceplate(song, d, { onPick: (device, n, used) => {
+    songOrder(song).map((d) => faceplate(song, d, { onPick: (device, n, used) => {
       if (used) { editTrack(song, used); return; }
       const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
       song.tracks.push(tr);
@@ -515,7 +546,7 @@ function editTrack(song, tr) {
     const title = h("h2", {}, t("track.title") + " " + addr(tr));
     const plates = h("div", {});
     function drawPlates() {
-      plates.replaceChildren(...S.deviceOrder.map((d) => faceplate(song, d, { current: tr, onPick: (device, n, used) => {
+      plates.replaceChildren(...songOrder(song).map((d) => faceplate(song, d, { current: tr, onPick: (device, n, used) => {
         if (used && used !== tr) return;            // taken by another track of this song
         tr.device = device; tr.track = n;
         sortTracks(song); touch();
@@ -614,6 +645,486 @@ function editSection(song, i) {
   });
 }
 
+// ---------- view: category (the devices a category plays with) ----------
+const CLOCKS = ["master", "follower", "none"];
+async function saveCategories() {
+  setSave("saving");
+  try { await api("PUT", "categories", { version: 1, categories: S.categories }); setSave("saved"); }
+  catch (e) { setSave("failed"); alert(errText(e)); }
+}
+function viewCategory(c) {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: c }]);
+  setSave("");
+  const fresh = location.hash.endsWith("?new");
+  // editing starts from what the category uses now (the whole library if never set)
+  const used = categoryDevices(c).map((u) => ({ ...u }));
+  const others = () => S.deviceOrder.filter((id) => !used.some((u) => u.id === id));
+  const box = h("div", {});
+  function commit() {
+    // one master at most: the last one chosen wins
+    S.categories[c] = { devices: used.map((u) => ({ id: u.id, clock: u.clock })) };
+    saveCategories(); draw();
+  }
+  function draw() {
+    fill(box, 
+      used.length ? h("ul", { class: "rows plate" }, used.map((u, i) => h("li", {},
+        h("span", { class: "main-link" }, h("strong", {}, u.id), " ", dev(u.id).name || ""),
+        h("label", { class: "readout inline" }, h("span", {}, t("category.clock")),
+          h("select", { onchange: (e) => {
+            if (e.target.value === "master") used.forEach((o) => { if (o.clock === "master") o.clock = "follower"; });
+            u.clock = e.target.value; commit();
+          } }, CLOCKS.map((k) => h("option", { value: k, selected: k === (u.clock || "none") }, t("clock." + k))))),
+        h("button", { class: "btn quiet small", disabled: i === 0, "aria-label": t("project.up"), onclick: () => { [used[i - 1], used[i]] = [used[i], used[i - 1]]; commit(); } }, "↑"),
+        h("button", { class: "btn quiet small", disabled: i === used.length - 1, "aria-label": t("project.down"), onclick: () => { [used[i + 1], used[i]] = [used[i], used[i + 1]]; commit(); } }, "↓"),
+        h("button", { class: "btn quiet small danger", onclick: () => { used.splice(i, 1); commit(); } }, t("category.remove")),
+      ))) : h("p", { class: "empty plate" }, t("category.nodevices")),
+      used.some((u) => u.clock === "master") ? null : h("p", { class: "warn" }, t("category.nomaster")),
+      others().length ? h("div", { class: "inline-form" }, h("span", { class: "hint" }, t("category.add")),
+        others().map((id) => h("button", { class: "btn small", onclick: () => { used.push({ id, clock: dev(id).clock === "master" && !used.some((u) => u.clock === "master") ? "master" : (dev(id).clock === "none" ? "none" : "follower") }); commit(); } },
+          "+ " + id + " " + (dev(id).name || "")))) : null,
+      h("p", { class: "hint" }, t("category.library"), " ", h("a", { href: "#/machines" }, t("nav.machines"))),
+    );
+  }
+  draw();
+  mount(
+    h("h1", { class: "page-title" }, c),
+    h("p", { class: "sub" }, t(fresh ? "category.intro.new" : "category.intro")),
+    box,
+    fresh ? h("p", {}, h("a", { class: "btn primary", href: "#/" }, t("btn.done"))) : null,
+  );
+}
+
+// ---------- view: machines (the device library) ----------
+const PARAM_KEY = /^[a-z0-9_]{1,40}$/;
+const slug = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+function blankProfile() {
+  return { name: "", port_match: "", clock: "follower", tracks: 8, addressing: "channel_per_track", channel: 1,
+    pattern: { mode: "program_change", channel: 16, base: 0, format: { type: "number", first: 1, count: 128 }, switch: "immediate", reloads_on_switch: false },
+    mute: { mode: "none", cc: 94, muted: 1, unmuted: 0 }, params: {}, layout: { columns: 8 } };
+}
+async function saveLibrary() {
+  setSave("saving");
+  try { await api("PUT", "devices", { version: 1, order: S.deviceOrder, devices: S.devices }); setSave("saved"); return true; }
+  catch (e) { setSave("failed"); alert(errText(e)); return false; }
+}
+async function viewMachines() {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.machines") }]);
+  setSave("");
+  let usage = {}, cats = Object.keys(S.categories);
+  try { usage = await api("GET", "devices/usage"); } catch (e) { /* shown without usage */ }
+  try { cats = [...new Set([...cats, ...(await api("GET", "projects")).map((p) => p.category)])]; } catch (e) { /* known ones only */ }
+  const inCats = (id) => cats.filter((c) => categoryDevices(c).some((u) => u.id === id));
+  async function del(id) {
+    const where = [...(usage[id] || []), ...inCats(id).map((c) => t("machines.incategory", { name: c }))];
+    if (where.length) return alert(t("machines.inuse", { id, where: where.join("\n") }));
+    if (!confirm(t("machines.delete.confirm", { id }))) return;
+    delete S.devices[id]; S.deviceOrder = S.deviceOrder.filter((x) => x !== id);
+    if (await saveLibrary()) viewMachines();
+  }
+  function add(from) {
+    const p = from ? JSON.parse(JSON.stringify(S.devices[from])) : blankProfile();
+    if (from) p.name = t("project.copyof", { name: p.name });
+    editMachine(null, p);
+  }
+  const src = h("select", {}, h("option", { value: "" }, t("machines.blank")), S.deviceOrder.map((id) => h("option", { value: id }, t("machines.copyof", { id }))));
+  mount(
+    h("h1", { class: "page-title" }, t("machines.title")),
+    h("p", { class: "sub" }, t("machines.intro")),
+    S.deviceOrder.length ? h("ul", { class: "rows plate" }, S.deviceOrder.map((id) => {
+      const d = dev(id);
+      return h("li", {},
+        h("a", { class: "main-link", href: "#/machines", onclick: (e) => { e.preventDefault(); editMachine(id, JSON.parse(JSON.stringify(d))); } }, h("strong", {}, id), " ", d.name || ""),
+        h("span", { class: "facts" }, t("machines.tracks", { n: d.tracks })),
+        h("span", { class: "facts" }, t("machines.params", { n: Object.keys(d.params || {}).length })),
+        h("span", { class: "facts" }, inCats(id).join(", ") || t("machines.nocategory")),
+        h("button", { class: "btn quiet small", onclick: () => editMachine(id, JSON.parse(JSON.stringify(d))) }, t("machines.edit")),
+        h("button", { class: "btn quiet small danger", onclick: () => del(id) }, t("projects.delete")));
+    })) : h("p", { class: "empty plate" }, t("machines.empty")),
+    h("div", { class: "inline-form" }, src, h("button", { class: "btn primary", onclick: () => add(src.value) }, t("machines.add"))),
+  );
+}
+
+// minimal CSV reader (quoted fields, doubled quotes)
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  const head = rows.shift() || [];
+  return rows.filter((r) => r.length > 1).map((r) => Object.fromEntries(head.map((k, i) => [k, r[i] || ""])));
+}
+
+// midi.guide (github.com/pencilresearch/midi, CC BY-SA 4.0): one CSV per device.
+// Fetched by the browser, so it needs internet on the computer, not on norns.
+const MG_API = "https://api.github.com/repos/pencilresearch/midi/contents/";
+const MG_RAW = "https://raw.githubusercontent.com/pencilresearch/midi/main/";
+async function mgList(path) {
+  const r = await fetch(MG_API + path.split("/").map(encodeURIComponent).join("/"));
+  if (!r.ok) throw { code: "midiguide" };
+  return r.json();
+}
+function importMidiGuide(p, done) {
+  const out = h("div", { class: "mg" });
+  const status = h("p", { class: "hint" }, t("mg.loading"));
+  const makers = h("select", {}), models = h("select", { disabled: true });
+  const go = h("button", { class: "btn small", type: "button", disabled: true }, t("mg.import"));
+  out.append(h("div", { class: "inline-form", style: "margin:0" }, makers, models, go), status);
+  mgList("").then((list) => {
+    fill(makers, h("option", { value: "" }, t("mg.maker")),
+      list.filter((x) => x.type === "dir" && !x.name.startsWith(".")).map((x) => h("option", { value: x.name }, x.name)));
+    status.textContent = t("mg.source");
+  }).catch(() => { status.textContent = t("mg.offline"); });
+  makers.onchange = async () => {
+    models.disabled = go.disabled = true;
+    if (!makers.value) return;
+    try {
+      const list = await mgList(makers.value);
+      models.replaceChildren(...list.filter((x) => x.name.endsWith(".csv") && !x.name.endsWith(".triggers.csv"))
+        .map((x) => h("option", { value: x.name }, x.name.slice(0, -4))));
+      models.disabled = go.disabled = false;
+    } catch (e) { status.textContent = t("mg.offline"); }
+  };
+  go.onclick = async () => {
+    try {
+      const r = await fetch(MG_RAW + encodeURIComponent(makers.value) + "/" + encodeURIComponent(models.value));
+      if (!r.ok) throw 0;
+      const rows = parseCSV(await r.text());
+      p.params = p.params || {};
+      const taken = new Set(Object.values(p.params).map(Number));
+      let added = 0;
+      // the track mute (a device can also list a pattern mute); a mute already set stays
+      const mutes = rows.filter((r) => /\bmute\b/i.test(r.parameter_name) && !isNaN(parseInt(r.cc_msb, 10)));
+      const mute = mutes.find((r) => /track/i.test(r.section + " " + r.parameter_name)) || mutes[0];
+      if (mute && p.mute?.mode !== "cc") p.mute = { mode: "cc", cc: parseInt(mute.cc_msb, 10), muted: 1, unmuted: 0 };
+      for (const row of rows) {
+        const cc = parseInt(row.cc_msb, 10);
+        if (isNaN(cc)) continue;
+        const name = row.parameter_name || "";
+        if (/\bmute\b/i.test(name)) continue;
+        if (/\blevel\b/i.test(name) && /track/i.test(row.section + name)) { p.level = { mode: "cc", cc }; continue; }
+        const key = slug(name);
+        // merge: existing names and CCs stay as they are (sections may already use them)
+        if (!key || key in p.params || taken.has(cc)) continue;
+        p.params[key] = cc; taken.add(cc); added++;
+      }
+      if (!p.name) p.name = models.value.slice(0, -4);
+      if (!p.port_match) p.port_match = models.value.slice(0, -4);
+      p.source = "midi.guide: " + makers.value + "/" + models.value;
+      status.textContent = t("mg.done", { n: added });
+      done();
+    } catch (e) { status.textContent = t("mg.offline"); }
+  };
+  return out;
+}
+
+async function editMachine(id, p) {
+  const isNew = id == null;
+  let ports = [];
+  try { ports = await api("GET", "midi/ports"); } catch (e) { /* not on norns */ }
+  p.pattern = p.pattern || { mode: "none" };
+  p.pattern.format = p.pattern.format || { type: "number", first: 1, count: 128 };
+  p.mute = p.mute || { mode: "none" };
+  p.layout = p.layout || { columns: Math.min(p.tracks, 8) };
+  p.params = p.params || {};
+  openDialog((close) => {
+    const num = (obj, key, min, max, attrs) => h("input", { type: "number", min, max, value: obj[key] ?? "", ...(attrs || {}),
+      onchange: (e) => { obj[key] = Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)); e.target.value = obj[key]; } });
+    const field = (label, input, help) => h("label", { class: "field" }, h("span", {}, label), input, help ? h("span", { class: "hint" }, help) : null);
+    const idInput = h("input", { type: "text", value: id || "", maxlength: 8, required: true, disabled: !isNew, pattern: "[A-Za-z0-9_\\-]{1,8}" });
+    const msg = h("p", { class: "warn", hidden: true });
+
+    const patBox = h("div", {}), fmtBox = h("div", {}), muteBox = h("div", {}), addrBox = h("div", {}), paramBox = h("div", { class: "param-list" });
+    function drawAddr() {
+      fill(addrBox, p.addressing === "channel_per_track" ? h("p", { class: "hint" }, t("machine.addr.pertrack.help"))
+        : field(t("machine.channel"), num(p, "channel", 1, 16)));
+    }
+    function drawFmt() {
+      const f = p.pattern.format;
+      fill(fmtBox, h("div", { class: "field-row" },
+        field(t("machine.pattern.format"), h("select", { onchange: (e) => {
+          p.pattern.format = e.target.value === "banks" ? { type: "banks", banks: "ABCDEFGH", per_bank: 16 } : { type: "number", first: 1, count: 128 };
+          drawFmt(); } },
+          ["banks", "number"].map((k) => h("option", { value: k, selected: k === f.type }, t("machine.format." + k))))),
+        f.type === "banks" ? [
+          field(t("machine.banks"), h("input", { type: "text", value: f.banks, oninput: (e) => { f.banks = e.target.value.toUpperCase().replace(/[^A-Z]/g, ""); } })),
+          field(t("machine.perbank"), num(f, "per_bank", 1, 128)),
+        ] : [field(t("machine.first"), num(f, "first", 0, 1)), field(t("machine.count"), num(f, "count", 1, 128))]));
+    }
+    function drawPat() {
+      const on = p.pattern.mode === "program_change";
+      fill(patBox, 
+        field(t("machine.pattern"), h("select", { onchange: (e) => { p.pattern.mode = e.target.value; drawPat(); } },
+          ["program_change", "none"].map((k) => h("option", { value: k, selected: k === (p.pattern.mode || "none") }, t("machine.pattern." + k))))),
+        on ? h("div", { class: "field-row" },
+          field(t("machine.pattern.channel"), num(p.pattern, "channel", 1, 16)),
+          field(t("machine.pattern.switch"), h("select", { onchange: (e) => { p.pattern.switch = e.target.value; } },
+            ["echo", "immediate"].map((k) => h("option", { value: k, selected: k === (p.pattern.switch || "immediate") }, t("machine.switch." + k)))),
+            t("machine.pattern.switch.help"))) : null,
+        on ? fmtBox : null);
+      if (on) drawFmt();
+    }
+    function drawMute() {
+      const on = p.mute.mode === "cc";
+      fill(muteBox, h("div", { class: "field-row" },
+        field(t("machine.mute"), h("select", { onchange: (e) => { p.mute.mode = e.target.value; if (p.mute.mode === "cc") { p.mute.cc ??= 94; p.mute.muted ??= 1; p.mute.unmuted ??= 0; } drawMute(); } },
+          ["cc", "none"].map((k) => h("option", { value: k, selected: k === (p.mute.mode || "none") }, t("machine.mute." + k))))),
+        on ? [field("CC", num(p.mute, "cc", 0, 127)), field(t("machine.mute.muted"), num(p.mute, "muted", 0, 127)), field(t("machine.mute.unmuted"), num(p.mute, "unmuted", 0, 127))] : null));
+    }
+    function drawParams() {
+      const keys = Object.keys(p.params).sort((a, b) => p.params[a] - p.params[b]);
+      fill(paramBox, 
+        keys.length ? null : h("p", { class: "empty", style: "padding:4px 0" }, t("machine.params.none")),
+        keys.map((k) => h("div", { class: "param" },
+          h("input", { type: "text", value: k, "aria-label": t("machine.param.name"), onchange: (e) => {
+            const nk = slug(e.target.value);
+            if (!nk || (nk !== k && nk in p.params)) { e.target.value = k; return; }
+            const v = p.params[k]; delete p.params[k]; p.params[nk] = v; drawParams();
+          } }),
+          num(p.params, k, 0, 127, { "aria-label": "CC" }),
+          h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { delete p.params[k]; drawParams(); } }, "✕"))),
+        h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
+          let n = 1; while (("param_" + n) in p.params) n++;
+          p.params["param_" + n] = 0; drawParams();
+        } }, "+ " + t("machine.param.add")));
+    }
+    drawAddr(); drawPat(); drawMute(); drawParams();
+    const nameIn = h("input", { type: "text", value: p.name || "", oninput: (e) => { p.name = e.target.value; } });
+    const portIn = h("input", { type: "text", list: "ports", value: p.port_match || "", oninput: (e) => { p.port_match = e.target.value; } });
+    const redraw = () => { nameIn.value = p.name || ""; portIn.value = p.port_match || ""; drawMute(); drawParams(); };
+
+    async function submit(ev) {
+      ev.preventDefault();
+      const nid = isNew ? idInput.value.trim() : id;
+      if (!/^[A-Za-z0-9_-]{1,8}$/.test(nid)) { msg.hidden = false; msg.textContent = t("error.invalid_device_id"); return; }
+      if (isNew && S.devices[nid]) { msg.hidden = false; msg.textContent = t("machines.exists", { id: nid }); return; }
+      p.layout.columns = Math.min(p.layout.columns || p.tracks, p.tracks);
+      if (isNew) {
+        // a category never set up uses the whole library: pin it to its current devices
+        // first, so the new one does not appear in it
+        let cats = [];
+        try { cats = (await api("GET", "projects")).map((x) => x.category); } catch (e) { /* none */ }
+        const loose = [...new Set(cats)].filter((c) => !S.categories[c]);
+        if (loose.length) {
+          loose.forEach((c) => { S.categories[c] = { devices: categoryDevices(c).map((u) => ({ id: u.id, clock: u.clock })) }; });
+          await saveCategories();
+        }
+      }
+      S.devices[nid] = p;
+      if (isNew) S.deviceOrder.push(nid);
+      if (await saveLibrary()) { close(); viewMachines(); }
+    }
+    return h("form", { class: "dlg wide", onsubmit: submit },
+      h("h2", {}, isNew ? t("machines.add") : t("machines.edit") + " " + id),
+      h("datalist", { id: "ports" }, ports.map((n) => h("option", { value: n }))),
+      h("div", { class: "field-row" },
+        field(t("machine.id"), idInput, t("machine.id.help")),
+        field(t("machine.name"), nameIn)),
+      field(t("machine.port"), portIn, ports.length ? t("machine.port.help.seen", { ports: ports.join(", ") }) : t("machine.port.help")),
+      h("fieldset", {}, h("legend", {}, t("machine.mg")), importMidiGuide(p, redraw)),
+      h("fieldset", {}, h("legend", {}, t("machine.tracks")),
+        h("div", { class: "field-row" },
+          field(t("machine.tracks.count"), num(p, "tracks", 1, 64)),
+          field(t("machine.columns"), num(p.layout, "columns", 1, 16), t("machine.columns.help")),
+          field(t("machine.addr"), h("select", { onchange: (e) => { p.addressing = e.target.value; p.channel ??= 1; drawAddr(); } },
+            ["channel_per_track", "single_channel"].map((k) => h("option", { value: k, selected: k === (p.addressing || "single_channel") }, t("machine.addr." + k)))))),
+        addrBox,
+        field(t("machine.clock"), h("select", { onchange: (e) => { p.clock = e.target.value; } },
+          CLOCKS.map((k) => h("option", { value: k, selected: k === (p.clock || "none") }, t("clock." + k)))), t("machine.clock.help"))),
+      h("fieldset", {}, h("legend", {}, t("machine.pattern")), patBox),
+      h("fieldset", {}, h("legend", {}, t("machine.mute")), muteBox),
+      h("fieldset", {}, h("legend", {}, t("machine.params")), h("p", { class: "hint" }, t("machine.params.help")), paramBox),
+      msg,
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn quiet", type: "button", onclick: () => close() }, t("btn.cancel")),
+        h("button", { class: "btn primary", type: "submit" }, t("btn.save"))),
+    );
+  });
+}
+
+// ---------- view: controllers ----------
+// Mappings live in settings.controls, keyed "port name|channel|cc" (or "|n<note>"),
+// the same keys the norns script writes when it learns a button (CONTROLS page).
+const ACTIONS = [
+  { action: "section", dir: -1 }, { action: "section", dir: 1 },
+  { action: "cut", group: "kick" }, { action: "cut", group: "bass" },
+  { action: "cut", group: "drums" }, { action: "cut", group: "instrument" },
+];
+const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : "cut." + a.group;
+const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir;
+// port: the name norns shows for the controller. map: one control per action, same order as ACTIONS.
+// Programmable controllers use the CCs norns sends in teach mode (channel 16, CC 102-107).
+const CONTROLLER_PRESETS = [
+  { id: "roto", port: "Roto-Control", ch: 16, map: [102, 103, 104, 105, 106, 107] },
+  { id: "e16", port: "E16", ch: 16, map: [102, 103, 104, 105, 106, 107] },
+  { id: "twister", port: "Midi Fighter Twister", ch: 2, map: [4, 5, 0, 1, 2, 3] },
+  { id: "lcxl", port: "Launch Control XL", ch: 9, map: [106, 107, "n73", "n74", "n75", "n76"] },
+];
+function parseControl(k) {
+  const m = /^(.*)\|(\d+)\|(n?)(\d+)$/.exec(k);
+  return m ? { port: m[1], ch: +m[2], note: !!m[3], num: +m[4] } : null;
+}
+const controlKey = (c) => c.port + "|" + c.ch + "|" + (c.note ? "n" : "") + c.num;
+
+async function viewControllers() {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.controllers") }]);
+  setSave("");
+  let cur, ports = [];
+  try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
+  try { ports = await api("GET", "midi/ports"); } catch (e) { /* not on norns */ }
+  const controls = cur.controls || {};
+  // one row per action, from the mapping (or empty)
+  const rows = ACTIONS.map((a) => {
+    const k = Object.keys(controls).find((k) => sameAction(controls[k], a));
+    return { a, c: (k && parseControl(k)) || null };
+  });
+  const knownPorts = [...new Set([...ports, ...rows.filter((r) => r.c).map((r) => r.c.port)])];
+  async function save() {
+    const out = {};
+    for (const r of rows) if (r.c && r.c.port) out[controlKey(r.c)] = r.a;
+    setSave("saving");
+    try {
+      const now = await api("GET", "settings");
+      await api("PUT", "settings", { ...now, controls: out });
+      setSave("saved");
+    } catch (e) { setSave("failed"); }
+  }
+  const table = h("div", { class: "plate controls" });
+  function draw() {
+    fill(table, 
+      h("div", { class: "control head" }, h("span", {}, t("controllers.action")), h("span", {}, t("controllers.port")),
+        h("span", {}, t("controllers.channel")), h("span", {}, t("controllers.type")), h("span", {}, t("controllers.number")), h("span")),
+      rows.map((r) => {
+        const c = r.c || { port: "", ch: 1, note: false, num: 0 };
+        const set = (patch) => { r.c = { ...c, ...patch }; save(); };
+        return h("div", { class: "control" },
+          h("strong", {}, t("action." + actionKey(r.a))),
+          h("input", { type: "text", list: "cports", value: c.port, placeholder: t("controllers.unassigned"),
+            onchange: (e) => { if (e.target.value.trim()) set({ port: e.target.value.trim() }); else { r.c = null; save(); draw(); } } }),
+          h("input", { type: "number", min: 1, max: 16, value: c.ch, disabled: !r.c, onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
+          h("select", { disabled: !r.c, onchange: (e) => set({ note: e.target.value === "note" }) },
+            h("option", { value: "cc", selected: !c.note }, "CC"), h("option", { value: "note", selected: c.note }, t("controllers.note"))),
+          h("input", { type: "number", min: 0, max: 127, value: c.num, disabled: !r.c, onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
+          h("button", { class: "btn quiet small", type: "button", disabled: !r.c, "aria-label": t("controllers.clear"), onclick: () => { r.c = null; save(); draw(); } }, "✕"));
+      }));
+  }
+  draw();
+  const presetSel = h("select", {}, CONTROLLER_PRESETS.map((p) => h("option", { value: p.id }, t("controller." + p.id))));
+  const presetHelp = h("p", { class: "hint" });
+  const showHelp = () => { presetHelp.textContent = t("controller." + presetSel.value + ".help"); };
+  presetSel.onchange = showHelp; showHelp();
+  function applyPreset() {
+    const p = CONTROLLER_PRESETS.find((x) => x.id === presetSel.value);
+    // the port name as norns sees it, when a matching controller is plugged in
+    const port = ports.find((n) => n.toLowerCase().includes(p.port.toLowerCase())) || p.port;
+    rows.forEach((r, i) => {
+      const m = p.map[i];
+      r.c = { port, ch: p.ch, note: typeof m === "string", num: typeof m === "string" ? +m.slice(1) : m };
+    });
+    save(); draw();
+  }
+  mount(
+    h("h1", { class: "page-title" }, t("controllers.title")),
+    h("p", { class: "sub" }, t("controllers.intro")),
+    h("datalist", { id: "cports" }, knownPorts.map((n) => h("option", { value: n }))),
+    ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
+    h("div", { class: "plate settings" },
+      h("h2", { class: "block-title" }, t("controllers.preset")),
+      h("div", { class: "inline-form", style: "margin:0" }, presetSel, h("button", { class: "btn", type: "button", onclick: applyPreset }, t("controllers.apply"))),
+      presetHelp),
+    h("h2", { class: "group-title" }, t("controllers.map")),
+    table,
+    h("p", { class: "hint" }, t("controllers.behaviour")),
+  );
+}
+
+// ---------- view: guide ----------
+// Two drawings, built here so they follow the language and the light/dark theme.
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function svgText(x, y, key, cls, lh) {
+  return t(key).split("\n").map((line, i) =>
+    `<text x="${x}" y="${y + i * (lh || 18)}" class="${cls || "g-t"}">${esc(line)}</text>`).join("");
+}
+function svgBox(x, y, w, hh, cls) { return `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="8" class="${cls || "g-box"}"/>`; }
+function svgArrow(x1, y1, x2, y2, key, lx, ly) {
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="g-line" marker-end="url(#g-arrow)"/>` +
+    (key ? svgText(lx, ly, key, "g-small") : "");
+}
+function svgPads(x, y, groups) {
+  return groups.map((g, i) => `<rect x="${x + i * 22}" y="${y}" width="18" height="18" rx="3" class="g-pad ${g ? "mix-" + g : ""}"/>`).join("");
+}
+const SVG_DEFS = `<defs><marker id="g-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="g-head"/></marker></defs>`;
+
+function entitiesSvg() {
+  return `<svg viewBox="0 0 1000 560" class="diagram" role="img" aria-label="${esc(t("guide.entities"))}">${SVG_DEFS}
+    ${svgBox(20, 30, 290, 210)}${svgText(36, 58, "guide.e.machines", "g-title")}${svgText(36, 84, "guide.e.machines.d", "g-t")}
+    ${svgBox(36, 158, 80, 30, "g-chip")}<text x="50" y="178" class="g-t"><tspan class="g-b">DT</tspan> DT2</text>
+    ${svgBox(124, 158, 80, 30, "g-chip")}<text x="138" y="178" class="g-t"><tspan class="g-b">DN</tspan> DN</text>
+    ${svgBox(212, 158, 84, 30, "g-chip g-dash")}<text x="222" y="178" class="g-small">+ midi.guide</text>
+    ${svgText(36, 222, "guide.e.machines.page", "g-small")}
+
+    ${svgBox(20, 320, 290, 210)}${svgText(36, 348, "guide.e.category", "g-title")}${svgText(36, 374, "guide.e.category.d", "g-t")}
+    ${svgBox(36, 430, 258, 30, "g-chip")}<text x="50" y="450" class="g-t"><tspan class="g-b">DT</tspan>  ${esc(t("clock.master"))}</text>
+    ${svgBox(36, 466, 258, 30, "g-chip")}<text x="50" y="486" class="g-t"><tspan class="g-b">DN</tspan>  ${esc(t("clock.follower"))}</text>
+    ${svgArrow(165, 240, 165, 316, "guide.e.picks", 175, 284)}
+
+    ${svgBox(350, 12, 630, 536, "g-box g-outer")}${svgText(368, 40, "guide.e.project", "g-title")}${svgText(368, 62, "guide.e.project.d", "g-small")}
+    ${svgArrow(310, 425, 346, 425, "", 0, 0)}${svgText(316, 412, "guide.e.contains", "g-small")}
+
+    ${svgBox(368, 80, 594, 450, "g-box g-inner")}${svgText(386, 106, "guide.e.song", "g-title")}${svgText(386, 128, "guide.e.song.d", "g-small")}
+
+    ${svgBox(386, 146, 270, 214)}${svgText(402, 172, "guide.e.tracks", "g-title")}${svgText(402, 196, "guide.e.tracks.d", "g-t")}
+    ${svgPads(402, 320, ["kick", "drums", "drums", "drums", "bass", "instrument", "instrument", ""])}
+
+    ${svgBox(674, 146, 270, 214)}${svgText(690, 172, "guide.e.sections", "g-title")}${svgText(690, 196, "guide.e.sections.d", "g-t")}
+    ${svgPads(690, 320, ["kick", "", "drums", "drums", "bass", "", "instrument", ""])}
+
+    ${svgArrow(386, 250, 312, 200, "guide.e.liveson", 316, 264)}
+
+    ${svgBox(386, 378, 558, 136, "g-box g-norns")}${svgText(402, 404, "guide.e.norns", "g-title")}${svgText(402, 428, "guide.e.norns.d", "g-t")}
+  </svg>`;
+}
+
+function rigSvg() {
+  return `<svg viewBox="0 0 1000 330" class="diagram" role="img" aria-label="${esc(t("guide.rig"))}">${SVG_DEFS}
+    ${svgBox(20, 20, 220, 110)}${svgText(36, 48, "guide.r.browser", "g-title")}${svgText(36, 72, "guide.r.browser.d", "g-small")}
+    ${svgBox(20, 196, 220, 110)}${svgText(36, 224, "guide.r.controller", "g-title")}${svgText(36, 248, "guide.r.controller.d", "g-small")}
+    ${svgBox(390, 100, 220, 130, "g-box g-norns")}${svgText(406, 128, "guide.r.norns", "g-title")}${svgText(406, 152, "guide.r.norns.d", "g-small")}
+    ${svgBox(760, 20, 220, 110)}${svgText(776, 48, "guide.r.master", "g-title")}${svgText(776, 72, "guide.r.master.d", "g-small")}
+    ${svgBox(760, 196, 220, 110)}${svgText(776, 224, "guide.r.follower", "g-title")}${svgText(776, 248, "guide.r.follower.d", "g-small")}
+    ${svgArrow(242, 75, 386, 135, "guide.r.wifi", 262, 128)}
+    ${svgArrow(242, 250, 386, 200, "guide.r.buttons", 256, 272)}
+    ${svgArrow(758, 60, 614, 125, "guide.r.clock", 640, 66)}
+    ${svgArrow(614, 150, 758, 95, "guide.r.send", 652, 160)}
+    ${svgArrow(614, 205, 758, 250, "guide.r.relay", 606, 272)}
+  </svg>`;
+}
+
+function viewGuide() {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.guide") }]);
+  setSave("");
+  const fig = (svg, cap) => { const f = h("figure", { class: "plate figure" }); f.innerHTML = svg; f.append(h("figcaption", { class: "hint" }, cap)); return f; };
+  const STEPS = ["machines", "category", "project", "song", "controllers", "norns"];
+  const HREF = { machines: "#/machines", controllers: "#/controllers", project: "#/" };
+  mount(
+    h("h1", { class: "page-title" }, t("guide.title")),
+    h("p", { class: "sub" }, t("guide.intro")),
+    h("h2", { class: "group-title" }, t("guide.entities")),
+    fig(entitiesSvg(), t("guide.entities.cap")),
+    h("h2", { class: "group-title" }, t("guide.rig")),
+    fig(rigSvg(), t("guide.rig.cap")),
+    h("h2", { class: "group-title" }, t("guide.start")),
+    h("ol", { class: "plate steps" }, STEPS.map((k) => h("li", {},
+      h("strong", {}, HREF[k] ? h("a", { href: HREF[k] }, t("guide.s." + k)) : t("guide.s." + k)),
+      h("span", {}, t("guide.s." + k + ".d"))))),
+  );
+}
+
 // ---------- view: settings ----------
 const QUANTIZE = [0, 1, 4, 8, 16];   // beats
 async function viewSettings() {
@@ -649,13 +1160,14 @@ async function start() {
     S.lang = settings.language || "en";
   } catch (e) { /* default */ }
   document.documentElement.lang = S.lang;
-  document.getElementById("settings-link").textContent = t("settings.title");
+  const label = () => document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  label();
   const langSel = document.getElementById("lang");
   langSel.value = S.lang;
   langSel.addEventListener("change", async (e) => {
     S.lang = e.target.value;
     document.documentElement.lang = S.lang;
-    document.getElementById("settings-link").textContent = t("settings.title");
+    label();
     try {
       const cur = await api("GET", "settings");
       await api("PUT", "settings", { ...cur, language: S.lang });
@@ -667,6 +1179,7 @@ async function start() {
     S.devices = d.devices || {};
     S.deviceOrder = d.order || Object.keys(S.devices);
   } catch (e) { /* no devices file yet: editor still opens */ }
+  try { S.categories = (await api("GET", "categories")).categories || {}; } catch (e) { /* none yet */ }
   load();
 }
 start();

@@ -2,7 +2,10 @@
 """liveset-web: web editor for Liveset Manager, served by norns.
 
 Standard library only (Python 3.9, no pip on norns).
-Data: dust/data/liveset/  (devices.json, settings.json, <category>/<project>.json)
+Data: dust/data/liveset/  (devices.json, categories.json, settings.json,
+      <category>/<project>.json)
+devices.json is the library of device profiles; categories.json says which of them
+each category uses, in which order, and which one is the clock master.
 Error responses carry a stable "error" code; the client translates it.
 """
 import json
@@ -25,6 +28,8 @@ KEEP_BACKUPS = 50  # per project
 
 lock = Lock()
 VALID_NAME = re.compile(r"^[^/\\\x00]{1,80}$")
+VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,8}$")
+CLOCKS = ("master", "follower", "none")
 
 
 class ApiError(Exception):
@@ -68,6 +73,74 @@ def backup(path, category, name):
     old = sorted(f for f in os.listdir(folder) if f.startswith(name + "-"))
     for f in old[:-KEEP_BACKUPS]:
         os.remove(os.path.join(folder, f))
+
+
+def backup_file(path, stem):
+    """Copy of a shared file (devices, categories) before it is overwritten."""
+    if not os.path.exists(path):
+        return
+    os.makedirs(BACKUPS, exist_ok=True)
+    shutil.copy2(path, os.path.join(BACKUPS, "%s-%s.json" % (stem, time.strftime("%Y%m%d-%H%M%S"))))
+    old = sorted(f for f in os.listdir(BACKUPS) if f.startswith(stem + "-"))
+    for f in old[:-KEEP_BACKUPS]:
+        os.remove(os.path.join(BACKUPS, f))
+
+
+def check_devices(d):
+    devices, order = d.get("devices"), d.get("order")
+    if not isinstance(devices, dict) or not isinstance(order, list):
+        raise ApiError(400, "bad_devices")
+    if sorted(order) != sorted(devices) or len(set(order)) != len(order):
+        raise ApiError(400, "bad_devices")
+    for i, p in devices.items():
+        if not VALID_ID.match(i) or not isinstance(p, dict):
+            raise ApiError(400, "invalid_device_id")
+        if not isinstance(p.get("tracks"), int) or not 1 <= p["tracks"] <= 64:
+            raise ApiError(400, "bad_devices")
+    return d
+
+
+def check_categories(d):
+    cats = d.get("categories")
+    if not isinstance(cats, dict):
+        raise ApiError(400, "bad_categories")
+    for name, c in cats.items():
+        check_name(name)
+        used = c.get("devices") if isinstance(c, dict) else None
+        if not isinstance(used, list):
+            raise ApiError(400, "bad_categories")
+        ids = [u.get("id") for u in used if isinstance(u, dict)]
+        if len(ids) != len(used) or len(set(ids)) != len(ids):
+            raise ApiError(400, "bad_categories")
+        if any(u.get("clock", "none") not in CLOCKS for u in used):
+            raise ApiError(400, "bad_categories")
+        if sum(u.get("clock") == "master" for u in used) > 1:
+            raise ApiError(400, "two_masters")
+    return d
+
+
+def device_usage():
+    """Device id -> ["category / project", ...] for every project with a track on it."""
+    usage = {}
+    for p in list_projects():
+        try:
+            project = read_json(project_path(p["category"], p["name"]))
+        except (OSError, ValueError):
+            continue
+        ids = {t.get("device") for s in project.get("songs", []) for t in s.get("tracks", [])}
+        for i in ids:
+            usage.setdefault(i, []).append("%s / %s" % (p["category"], p["name"]))
+    return usage
+
+
+def midi_ports():
+    """Names of the USB MIDI devices plugged into norns (ALSA card names)."""
+    try:
+        with open("/proc/asound/cards", encoding="utf-8") as f:
+            names = re.findall(r"^\s*\d+ \[[^\]]*\]: .*? - (.+)$", f.read(), re.M)
+    except OSError:
+        return []
+    return [n.strip() for n in names if not n.startswith("snd-")]
 
 
 def list_projects():
@@ -158,6 +231,32 @@ class Handler(SimpleHTTPRequestHandler):
     # ---- routes ----
     def get_devices(self, q):
         return 200, read_json(os.path.join(DATA, "devices.json"))
+
+    def put_devices(self, q):
+        data = check_devices(self.body())
+        path = os.path.join(DATA, "devices.json")
+        with lock:
+            backup_file(path, "devices")
+            write_json(path, data)
+        return 200, {"ok": True}
+
+    def get_devices_usage(self, q):
+        return 200, device_usage()
+
+    def get_midi_ports(self, q):
+        return 200, midi_ports()
+
+    def get_categories(self, q):
+        path = os.path.join(DATA, "categories.json")
+        return 200, read_json(path) if os.path.exists(path) else {"version": 1, "categories": {}}
+
+    def put_categories(self, q):
+        data = check_categories(self.body())
+        path = os.path.join(DATA, "categories.json")
+        with lock:
+            backup_file(path, "categories")
+            write_json(path, data)
+        return 200, {"ok": True}
 
     def get_settings(self, q):
         path = os.path.join(DATA, "settings.json")
