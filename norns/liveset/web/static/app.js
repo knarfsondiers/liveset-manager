@@ -405,6 +405,13 @@ function viewSong(id) {
   mount(conflictBanner(), h("div", { class: "song" }, head, songBody(song)));
 }
 
+// a new track starts muted in every existing section: light it where it plays
+function newTrack(song, device, n) {
+  const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+  for (const sec of song.sections) { sec.muted = sec.muted || {}; sec.muted[tr.id] = true; }
+  return tr;
+}
+
 function usedDevices(song) {
   const used = new Set(song.tracks.map((tr) => tr.device));
   return songOrder(song).filter((d) => used.has(d));
@@ -423,7 +430,7 @@ function songBody(song) {
       h("a", { href: link.category(S.project.category) }, t("category.edit"))),
     h("div", { class: "plates" }, songOrder(song).map((d) => faceplate(song, d, { onPick: (device, n, used) => {
       if (used) return editTrack(song, used);
-      const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+      const tr = newTrack(song, device, n);
       song.tracks.push(tr); sortTracks(song); touch(); editTrack(song, tr);
     } }))));
 
@@ -534,7 +541,7 @@ function addTrack(song) {
     h("p", { class: "sub", style: "margin:0" }, t("track.pick")),
     songOrder(song).map((d) => faceplate(song, d, { onPick: (device, n, used) => {
       if (used) { editTrack(song, used); return; }
-      const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+      const tr = newTrack(song, device, n);
       song.tracks.push(tr);
       sortTracks(song);
       touch();
