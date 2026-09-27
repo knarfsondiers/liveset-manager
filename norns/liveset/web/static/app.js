@@ -411,7 +411,8 @@ function usedDevices(song) {
 }
 
 function songBody(song) {
-  const devices = usedDevices(song);
+  // every device of the category, even before a track is placed on it
+  const devices = songOrder(song);
 
   // reference faceplate: which track holds what; click to edit, click a free slot to add
   const setup = h("section", { class: "plate setup" },
@@ -464,7 +465,8 @@ function sectionRow(song, sec, i, devices) {
     const pd = dev(d);
     const cols = (pd.layout && pd.layout.columns) || Math.min(pd.tracks, 8);
     const byNum = new Map(song.tracks.filter((x) => x.device === d).map((x) => [x.track, x]));
-    return h("div", { class: "mini" },
+    const idle = byNum.size === 0;
+    return h("div", { class: "mini" + (idle ? " idle" : ""), title: idle ? t("song.device.notracks", { device: d }) : null },
       h("span", { class: "mini-name" }, d),
       h("div", { class: "mini-keys", style: "--cols:" + cols }, Array.from({ length: pd.tracks }, (_, k) => {
         const tr = byNum.get(k + 1);

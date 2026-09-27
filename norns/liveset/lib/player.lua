@@ -315,9 +315,13 @@ local function device_tracks(song, id)
   return out
 end
 
+-- devices a song uses: those carrying its tracks, and those given a pattern only
 local function song_devices(song)
   local seen, out = {}, {}
   for _, tr in ipairs(song.tracks) do seen[tr.device] = true end
+  for _, sec in ipairs(song.sections) do
+    for id in pairs(sec.patterns or {}) do seen[id] = true end
+  end
   for _, id in ipairs(Player.order) do if seen[id] then out[#out + 1] = id end end
   return out
 end

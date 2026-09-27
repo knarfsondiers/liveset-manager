@@ -314,3 +314,4 @@ legend { padding: 0 6px; font-weight: 600; }
 fieldset.attention { border-color: var(--bass); box-shadow: 0 0 0 1px var(--bass); }
 .faceplate.preview { margin: 0; }
 .faceplate.preview .fkey { cursor: default; }
+.mini.idle { opacity: .45; }
