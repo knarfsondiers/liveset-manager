@@ -834,6 +834,7 @@ async function editMachine(id, p) {
   p.params = p.params || {};
   openDialog((close) => {
     const num = (obj, key, min, max, attrs) => h("input", { type: "number", min, max, value: obj[key] ?? "", ...(attrs || {}),
+      oninput: (e) => { const v = parseInt(e.target.value, 10); if (v >= min && v <= max) obj[key] = v; },
       onchange: (e) => { obj[key] = Math.max(min, Math.min(max, parseInt(e.target.value, 10) || min)); e.target.value = obj[key]; } });
     const field = (label, input, help) => h("label", { class: "field" }, h("span", {}, label), input, help ? h("span", { class: "hint" }, help) : null);
     const idInput = h("input", { type: "text", value: id || "", maxlength: 8, required: true, disabled: !isNew, pattern: "[A-Za-z0-9_\\-]{1,8}" });
@@ -893,10 +894,28 @@ async function editMachine(id, p) {
           p.params["param_" + n] = 0; drawParams();
         } }, "+ " + t("machine.param.add")));
     }
-    drawAddr(); drawPat(); drawMute(); drawParams();
+    // the faceplate as it will look in songs, redrawn as tracks / per row change
+    const faceBox = h("div", { class: "faceplate preview" });
+    function drawFace() {
+      const cols = Math.max(1, Math.min(p.layout.columns || p.tracks, p.tracks));
+      fill(faceBox,
+        h("div", { class: "faceplate-name" }, t("machine.preview", { rows: Math.ceil(p.tracks / cols), cols })),
+        h("div", { class: "faceplate-keys", style: "--cols:" + cols },
+          Array.from({ length: p.tracks }, (_, k) => h("span", { class: "fkey" }, h("span", { class: "fnum" }, k + 1)))));
+    }
+    // midi.guide has no faceplate: after an import, the tracks block asks to be checked
+    const faceWarn = h("p", { class: "warn", hidden: true }, t("machine.face.check"));
+    const tracksSet = h("fieldset", { oninput: drawFace, onchange: (e) => {
+      drawFace();
+      if (e.target.type === "number") { tracksSet.classList.remove("attention"); faceWarn.hidden = true; }
+    } });
+    drawAddr(); drawPat(); drawMute(); drawParams(); drawFace();
     const nameIn = h("input", { type: "text", value: p.name || "", oninput: (e) => { p.name = e.target.value; } });
     const portIn = h("input", { type: "text", list: "ports", value: p.port_match || "", oninput: (e) => { p.port_match = e.target.value; } });
-    const redraw = () => { nameIn.value = p.name || ""; portIn.value = p.port_match || ""; drawMute(); drawParams(); };
+    const redraw = () => {
+      nameIn.value = p.name || ""; portIn.value = p.port_match || ""; drawMute(); drawParams();
+      tracksSet.classList.add("attention"); faceWarn.hidden = false;
+    };
 
     async function submit(ev) {
       ev.preventDefault();
@@ -927,7 +946,7 @@ async function editMachine(id, p) {
         field(t("machine.name"), nameIn)),
       field(t("machine.port"), portIn, ports.length ? t("machine.port.help.seen", { ports: ports.join(", ") }) : t("machine.port.help")),
       h("fieldset", {}, h("legend", {}, t("machine.mg")), importMidiGuide(p, redraw)),
-      h("fieldset", {}, h("legend", {}, t("machine.tracks")),
+      (tracksSet.append(h("legend", {}, t("machine.tracks")), faceWarn,
         h("div", { class: "field-row" },
           field(t("machine.tracks.count"), num(p, "tracks", 1, 64)),
           field(t("machine.columns"), num(p.layout, "columns", 1, 16), t("machine.columns.help")),
@@ -935,7 +954,8 @@ async function editMachine(id, p) {
             ["channel_per_track", "single_channel"].map((k) => h("option", { value: k, selected: k === (p.addressing || "single_channel") }, t("machine.addr." + k)))))),
         addrBox,
         field(t("machine.clock"), h("select", { onchange: (e) => { p.clock = e.target.value; } },
-          CLOCKS.map((k) => h("option", { value: k, selected: k === (p.clock || "none") }, t("clock." + k)))), t("machine.clock.help"))),
+          CLOCKS.map((k) => h("option", { value: k, selected: k === (p.clock || "none") }, t("clock." + k)))), t("machine.clock.help")),
+        faceBox), tracksSet),
       h("fieldset", {}, h("legend", {}, t("machine.pattern")), patBox),
       h("fieldset", {}, h("legend", {}, t("machine.mute")), muteBox),
       h("fieldset", {}, h("legend", {}, t("machine.params")), h("p", { class: "hint" }, t("machine.params.help")), paramBox),
