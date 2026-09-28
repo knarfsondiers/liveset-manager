@@ -416,3 +416,11 @@ input.num { width: 64px; }
 @media (max-width: 640px) {
   .song-list .main-link { flex: 1 1 calc(100% - 40px); }
 }
+
+/* delete a section from its row (top right), confirmed in a dialog */
+.section-row { position: relative; padding-right: 48px; }
+.section-del { position: absolute; top: 8px; right: 8px; font-size: 16px; line-height: 1; padding: 6px 9px; color: var(--ink-soft); }
+.section-del:hover, .section-del:focus-visible { color: var(--danger); border-color: var(--danger); }
+.dlg.confirm { max-width: 460px; }
+.dlg.confirm p { margin: 0; line-height: 1.45; }
+.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }

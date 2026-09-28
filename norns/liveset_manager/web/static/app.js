@@ -230,6 +230,17 @@ function openDialog(build) {
 }
 dlg().addEventListener("close", () => render());
 
+// confirmation in the editor's own dialog (the browser's confirm() looks foreign and
+// is blocked in some views); onCancel: where to go back (default: just close)
+function confirmDialog({ title, text, ok, onOk, onCancel }) {
+  openDialog((close) => h("form", { class: "dlg confirm", method: "dialog", onsubmit: (e) => { e.preventDefault(); onOk(); close(); } },
+    h("h2", {}, title),
+    h("p", {}, text),
+    h("div", { class: "dlg-actions" },
+      h("button", { class: "btn", type: "button", onclick: () => (onCancel ? onCancel() : close()) }, t("btn.cancel")),
+      h("button", { class: "btn danger-fill", type: "submit", autofocus: true }, ok))));
+}
+
 function noteField(label, value, onInput) {
   const count = h("div", { class: "count" });
   const warn = h("p", { class: "warn", hidden: true });
@@ -348,8 +359,9 @@ async function viewProjects() {
   async function act(kind, p) {
     try {
       if (kind === "delete") {
-        if (!confirm(t("projects.delete.confirm", { name: p.name }))) return;
-        await api("POST", "project/delete", { category: p.category, name: p.name });
+        return confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("projects.delete.confirm", { name: p.name }), onOk: async () => {
+          try { await api("POST", "project/delete", { category: p.category, name: p.name }); viewProjects(); } catch (e) { alert(errText(e)); }
+        } });
       } else {
         const to = prompt(t("projects." + kind + ".prompt"), kind === "duplicate" ? t("project.copyof", { name: p.name }) : p.name);
         if (!to || to.trim() === p.name) return;
@@ -404,7 +416,7 @@ function viewProject() {
     c.id = uid(); c.title = t("project.copyof", { name: c.title });
     P.songs.splice(i + 1, 0, c); touch(); render();
   }
-  function del(i) { if (!confirm(t("project.delete.confirm", { name: P.songs[i].title }))) return; P.songs.splice(i, 1); touch(); render(); }
+  function del(i) { confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("project.delete.confirm", { name: P.songs[i].title }), onOk: () => { P.songs.splice(i, 1); touch(); } }); }
 
   // in BPM (the old percentage, bpm_tolerance, is left aside)
   const tol = h("input", { type: "number", min: 0, max: 40, step: 1, value: P.tempo_range ?? 6, style: "width:70px",
@@ -509,6 +521,21 @@ function songBody(song) {
 function moveSection(song, from, to) { arrayMove(song.sections, from, to); touch(); render(); }
 const sectionRows = () => [...document.querySelectorAll(".section-row")];
 // a copy right after it: patterns, mutes, settings, macros, build-up
+// delete a section, after a confirmation; build-ups dropping into it lose their target
+function deleteSection(song, i, onCancel) {
+  const sec = song.sections[i];
+  confirmDialog({
+    title: t("section.delete.title"),
+    text: t("section.delete.confirm", { name: sec.name }),
+    ok: t("section.delete"),
+    onCancel,
+    onOk: () => {
+      song.sections.splice(i, 1);
+      for (const x of song.sections) if (x.buildup && x.buildup.target === sec.id) x.buildup.target = "";
+      touch();
+    },
+  });
+}
 function duplicateSection(song, i) {
   const c = JSON.parse(JSON.stringify(song.sections[i]));
   c.id = uid(); c.name = t("project.copyof", { name: c.name }); c.entry = false;
@@ -569,6 +596,8 @@ function sectionRow(song, sec, i, devices) {
   });
 
   return h("section", { class: "plate section-row" },
+    h("button", { class: "btn quiet small section-del", type: "button", "aria-label": t("section.delete") + " " + sec.name, title: t("section.delete"),
+      onclick: () => deleteSection(song, i) }, "✕"),
     grip(t("section.move"), sectionRows, i, (from, to) => moveSection(song, from, to)),
     h("div", { class: "section-meta" },
       h("button", { class: "section-name", onclick: () => editSection(song, i) },
@@ -666,12 +695,12 @@ function editTrack(song, tr) {
             NATURES.map((n) => h("option", { value: n, selected: n === (tr.nature || "auto") }, t("nature." + n)))))),
       noteField(t("track.note"), tr.note, (v) => { tr.note = v; touch(); }),
       h("div", { class: "dlg-actions" },
-        h("button", { class: "btn danger", type: "button", onclick: () => {
-          if (!confirm(t("track.delete.confirm", { name: tr.name || addr(tr) }))) return;
-          song.tracks.splice(song.tracks.indexOf(tr), 1);
-          song.sections.forEach((s) => { if (s.muted) delete s.muted[tr.id]; s.params = (s.params || []).filter((p) => p.track !== tr.id); });
-          touch(); close();
-        } }, t("track.delete")),
+        h("button", { class: "btn danger", type: "button", onclick: () => confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("track.delete.confirm", { name: tr.name || addr(tr) }),
+          onCancel: () => editTrack(song, tr), onOk: () => {
+            song.tracks.splice(song.tracks.indexOf(tr), 1);
+            song.sections.forEach((s) => { if (s.muted) delete s.muted[tr.id]; s.params = (s.params || []).filter((p) => p.track !== tr.id); });
+            touch();
+          } }) }, t("track.delete")),
         h("button", { class: "btn primary", type: "submit" }, t("btn.done"))),
     );
   });
@@ -729,10 +758,7 @@ function editSection(song, i) {
           h("button", { class: "btn quiet small", type: "button", disabled: i === 0, onclick: () => move(-1) }, "↑ " + t("section.left")),
           h("button", { class: "btn quiet small", type: "button", disabled: i === song.sections.length - 1, onclick: () => move(1) }, "↓ " + t("section.right"))),
         h("div", { class: "right" },
-          h("button", { class: "btn danger", type: "button", onclick: () => {
-            if (!confirm(t("section.delete.confirm", { name: sec.name }))) return;
-            song.sections.splice(i, 1); touch(); close();
-          } }, t("section.delete")),
+          h("button", { class: "btn danger", type: "button", onclick: () => deleteSection(song, i, () => editSection(song, i)) }, t("section.delete")),
           h("button", { class: "btn primary", type: "submit" }, t("btn.done")))),
     );
   });
@@ -930,10 +956,8 @@ async function viewMacros(songId, secId) {
             oninput: (e) => { m.name = e.target.value; touch(); }, onchange: drawSlots }),
           h("span", { class: "facts" }, (() => { const ks = Object.keys(scope.slots).filter((k) => scope.slots[k] === m.id); return ks.length ? t("macro.inslots", { slots: ks.join(", ") }) : ""; })()),
           h("button", { class: "btn quiet small", onclick: () => { addCopies(scope.macros, [m]); scope.macros.at(-1).name = t("project.copyof", { name: m.name }); touch(); drawAll(); } }, t("project.duplicate")),
-          h("button", { class: "btn quiet small danger", onclick: () => {
-            if (!confirm(t("macro.delete.confirm", { name: m.name || "?" }))) return;
-            scope.macros.splice(i, 1); forget(m.id); touch(); drawAll();
-          } }, t("project.delete"))),
+          h("button", { class: "btn quiet small danger", onclick: () => confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("macro.delete.confirm", { name: m.name || "?" }),
+            onOk: () => { scope.macros.splice(scope.macros.indexOf(m), 1); forget(m.id); touch(); } }) }, t("project.delete"))),
         m.targets.length ? m.targets.map((tg, k) => h("div", { class: "lane" }, paramPicker(tg, drawList, song ? [song] : P.songs),
           num127(tg, "min", t("macro.min"), 0), num127(tg, "max", t("macro.max"), 127),
           h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { m.targets.splice(k, 1); touch(); drawList(); } }, "✕")))
@@ -962,18 +986,21 @@ async function viewMacros(songId, secId) {
     fill(presetBox,
       names.length ? h("div", { class: "inline-form", style: "margin:0" }, pick,
         h("button", { class: "btn", onclick: () => pick.value && addFrom(presets[pick.value]) }, t("preset.add")),
-        h("button", { class: "btn quiet small danger", onclick: async () => {
-          if (!pick.value || !confirm(t("preset.delete.confirm", { name: pick.value }))) return;
-          delete presets[pick.value]; if (await savePresets(presets)) drawPresets();
+        h("button", { class: "btn quiet small danger", onclick: () => {
+          const name = pick.value;
+          if (name) confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("preset.delete.confirm", { name }), onOk: async () => { delete presets[name]; await savePresets(presets); } });
         } }, t("project.delete"))) : h("p", { class: "hint", style: "margin:0" }, t("preset.none")),
       h("div", { class: "inline-form", style: "margin:8px 0 0" },
         h("button", { class: "btn small", disabled: !scope.macros.length, onclick: async () => {
           const name = (prompt(t("preset.save.prompt"), sec ? sec.name : P.name) || "").trim();
           if (!name) return;
-          if (presets[name] && !confirm(t("preset.overwrite", { name }))) return;
-          presets = await loadPresets();
-          presets[name] = JSON.parse(JSON.stringify(scope.macros));
-          if (await savePresets(presets)) drawPresets();
+          const save = async () => {
+            presets = await loadPresets();
+            presets[name] = JSON.parse(JSON.stringify(scope.macros));
+            if (await savePresets(presets)) drawPresets();
+          };
+          if (presets[name]) confirmDialog({ title: t("confirm.replace"), ok: t("btn.replace"), text: t("preset.overwrite", { name }), onOk: save });
+          else save();
         } }, t("preset.save"))),
       h("p", { class: "hint", style: "margin:6px 0 0" }, t("preset.help")));
   }
@@ -1084,9 +1111,10 @@ async function viewMachines() {
   async function del(id) {
     const where = [...(usage[id] || []), ...inCats(id).map((c) => t("machines.incategory", { name: c }))];
     if (where.length) return alert(t("machines.inuse", { id, where: where.join("\n") }));
-    if (!confirm(t("machines.delete.confirm", { id }))) return;
-    delete S.devices[id]; S.deviceOrder = S.deviceOrder.filter((x) => x !== id);
-    if (await saveLibrary()) viewMachines();
+    confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("machines.delete.confirm", { id }), onOk: async () => {
+      delete S.devices[id]; S.deviceOrder = S.deviceOrder.filter((x) => x !== id);
+      if (await saveLibrary()) viewMachines();
+    } });
   }
   function add(from) {
     const p = from ? JSON.parse(JSON.stringify(S.devices[from])) : blankProfile();
