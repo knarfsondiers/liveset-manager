@@ -1,4 +1,4 @@
--- liveset
+-- Liveset Manager
 -- play your live set:
 -- patterns, mutes, snapshots
 --
@@ -22,9 +22,9 @@
 -- (up while the script runs;
 -- PARAMS: web editor always)
 
-local Player = include("liveset/lib/player")
-local t = include("liveset/lib/i18n")
-local Web = include("liveset/lib/web")
+local Player = include("liveset_manager/lib/player")
+local t = include("liveset_manager/lib/i18n")
+local Web = include("liveset_manager/lib/web")
 
 local PAGES = { "projects", "songs", "sections", "transition", "mix", "macros", "controls" }
 local page = 1
@@ -439,7 +439,7 @@ function init()
   local QUANT = { 0, 1, 4, 8, 16 }
   local cur = 3
   for k, b in ipairs(QUANT) do if b == Player.mute_quantize then cur = k end end
-  params:add_separator("liveset", "liveset")
+  params:add_separator("liveset", "Liveset Manager")
   params:add_option("liveset_mute_quantize", t("p_quantize"), { t("q0"), t("q1"), t("q4"), t("q8"), t("q16") }, cur)
   params:set_action("liveset_mute_quantize", function(k)
     Player.mute_quantize = QUANT[k]

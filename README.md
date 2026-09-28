@@ -21,7 +21,7 @@ The **Guide** page of the editor draws all of this.
 ## What's in here
 
 ```
-norns/liveset/          → install as dust/code/liveset/
+norns/liveset_manager/  → install as dust/code/liveset_manager/
   lib/web.lua           starts / stops the web editor (with the script, or always)
   lib/mod.lua           optional mod: starts the web editor at boot when set to "always"
   web/server.py         web editor backend (Python standard library only)
@@ -34,11 +34,11 @@ Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, 
 
 ## Install
 
-1. Copy `norns/liveset/` to `dust/code/liveset/` on norns (via SMB, maiden or `rsync`).
-2. Load the **liveset** script on norns: it starts the web editor, and stops it when you leave the script.
+1. Copy `norns/liveset_manager/` to `dust/code/liveset_manager/` on norns (via SMB, maiden or `rsync`).
+2. Load the **liveset_manager** script on norns: it starts the web editor, and stops it when you leave the script.
 3. Open **http://norns.local:8080** from any browser on the same network.
 
-To keep the editor up without the script (to prepare a set with another script loaded), set **PARAMS > liveset > web editor** to *always*, enable the **liveset** mod in **SYSTEM > MODS** and restart norns.
+To keep the editor up without the script (to prepare a set with another script loaded), set **PARAMS > Liveset Manager > web editor** to *always*, enable the **liveset_manager** mod in **SYSTEM > MODS** and restart norns.
 
 ## Languages
 

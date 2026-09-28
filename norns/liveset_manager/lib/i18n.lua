@@ -1,7 +1,7 @@
 -- norns screen strings. English is the reference; language comes from the
 -- web editor settings (dust/data/liveset/settings.json).
 
-local json = include("liveset/lib/json")
+local json = include("liveset_manager/lib/json")
 
 local STRINGS = {
   en = {

@@ -2,7 +2,7 @@
 -- when each device actually switches pattern. Device behaviour comes from
 -- devices.json profiles; nothing here is specific to one brand.
 
-local json = include("liveset/lib/json")
+local json = include("liveset_manager/lib/json")
 
 local Player = {}
 

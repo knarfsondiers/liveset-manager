@@ -1,11 +1,11 @@
 -- the web editor's server (web/server.py): started by the script, stopped when the
 -- script is left, unless settings.json says "web_editor": "always" (then the mod
--- starts it at boot and it keeps running). Used by liveset.lua and lib/mod.lua.
+-- starts it at boot and it keeps running). Used by liveset_manager.lua and lib/mod.lua. Data stays in dust/data/liveset/.
 
-local json = dofile(_path.code .. "liveset/lib/json.lua")
+local json = dofile(_path.code .. "liveset_manager/lib/json.lua")
 
 local Web = {}
-local here = _path.code .. "liveset/"
+local here = _path.code .. "liveset_manager/"
 local data = _path.data .. "liveset/"
 local SERVER = here .. "web/server.py"
 

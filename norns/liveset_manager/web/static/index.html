@@ -6,10 +6,18 @@
 <title>Liveset Manager</title>
 <link rel="preload" href="fonts/barlow-sc-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#/">L<b>/</b>M <span>Liveset Manager</span></a>
+  <a class="brand" href="#/" aria-label="Liveset Manager">
+    <!-- pads: lit = the track plays (kick, bass, drums), the fourth one muted -->
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="4" y="4" width="26" height="26" rx="5" class="p-kick"/><rect x="34" y="4" width="26" height="26" rx="5" class="p-bass"/>
+      <rect x="4" y="34" width="26" height="26" rx="5" class="p-drums"/><rect x="34" y="34" width="26" height="26" rx="5" class="p-off"/>
+      <rect x="34" y="34" width="4" height="26" rx="2" class="p-instrument"/>
+    </svg>
+    <span>Liveset <em>Manager</em></span></a>
   <nav class="crumbs" id="crumbs"></nav>
   <span class="save" id="save"></span>
   <nav class="tools">

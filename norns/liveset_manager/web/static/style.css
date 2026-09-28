@@ -64,8 +64,11 @@ a { color: inherit; }
   display: flex; align-items: center; gap: 14px; padding: 10px 20px;
   background: var(--panel); border-bottom: 1px solid var(--plate-edge);
 }
-.brand { font-weight: 700; letter-spacing: .02em; white-space: nowrap; text-decoration: none; }
-.brand b { color: var(--kick); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; letter-spacing: .01em; white-space: nowrap; text-decoration: none; }
+.brand em { font-style: normal; font-weight: 500; color: var(--ink-soft); }
+.logo { width: 26px; height: 26px; flex: none; display: block; }
+.logo .p-kick { fill: var(--kick); } .logo .p-bass { fill: var(--bass); } .logo .p-drums { fill: var(--drums); }
+.logo .p-off { fill: var(--key-off-edge); } .logo .p-instrument { fill: var(--instrument); }
 .crumbs { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: baseline; overflow: hidden; white-space: nowrap; color: var(--ink-soft); }
 .crumbs a { text-decoration: none; }
 .crumbs a:hover { color: var(--ink); }
