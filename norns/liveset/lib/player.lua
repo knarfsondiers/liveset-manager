@@ -337,13 +337,18 @@ end
 -- of them are muted, and the parameter snapshot. During a transition two devices
 -- can carry two different songs.
 
+-- A device outside the project's category plays no part in the live: its tracks stay
+-- in the songs (the device may come back), but no section, transition, cut, macro or
+-- build-up sees them.
 local function device_tracks(song, id)
   local out = {}
+  if not Player.devices[id] then return out end
   for _, tr in ipairs(song.tracks) do if tr.device == id then out[#out + 1] = tr end end
   return out
 end
 
 -- devices a song uses: those carrying its tracks, and those given a pattern only
+-- (Player.order holds the category's devices only)
 local function song_devices(song)
   local seen, out = {}, {}
   for _, tr in ipairs(song.tracks) do seen[tr.device] = true end
