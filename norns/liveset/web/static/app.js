@@ -477,7 +477,9 @@ function sectionRow(song, sec, i, devices) {
   sec.muted = sec.muted || {};
   const flags = [sec.entry && t("song.entry"), sec.exit && t("song.exit")].filter(Boolean);
   const nMacros = (sec.macros || []).length, nSlots = Object.keys(sec.slots || {}).length;
-  const patterns = devices.filter((d) => hasPatterns(dev(d))).map((d) => {
+  // a device outside the category's setup plays no part in the live: no pattern, no pads
+  const inSetup = new Set(categoryDevices(S.project.category).map((u) => u.id));
+  const patterns = devices.filter((d) => inSetup.has(d) && hasPatterns(dev(d))).map((d) => {
     const fmt = patternFormat(dev(d));
     const v = (sec.patterns || {})[d] || "";
     return h("label", { class: "pat" }, h("span", {}, d),
@@ -494,6 +496,7 @@ function sectionRow(song, sec, i, devices) {
   });
 
   const plates = devices.map((d) => {
+    if (!inSetup.has(d)) return h("p", { class: "mini-out hint" }, h("strong", {}, d), " ", t("song.device.outside"));
     const pd = dev(d);
     const cols = (pd.layout && pd.layout.columns) || Math.min(pd.tracks, 8);
     const byNum = new Map(song.tracks.filter((x) => x.device === d).map((x) => [x.track, x]));
