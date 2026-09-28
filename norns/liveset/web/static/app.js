@@ -693,7 +693,15 @@ function editSection(song, i) {
 // ---------- parameters, macros, build-ups ----------
 // A parameter is { device, track, param }: param is a name of the device's CC table,
 // or "cc<n>" for a CC the table does not list. norns sends it on the track's channel.
-function paramPicker(o, redraw) {
+// songs: whose track names label the tracks (one song in a section, all of them for
+// the project: a track can hold different parts from song to song)
+function trackLabel(songs, device, n) {
+  const names = [...new Set(songs.flatMap((s) => s.tracks.filter((x) => x.device === device && x.track === n && x.name).map((x) => x.name)))];
+  if (!names.length) return t("macro.trackn", { n });
+  const txt = names.join(" / ");
+  return n + " · " + (txt.length > 28 ? txt.slice(0, 27) + "…" : txt);
+}
+function paramPicker(o, redraw, songs) {
   const devices = categoryDevices(S.project.category).map((u) => u.id);
   if (!o.device) o.device = devices[0] || "";
   const d = dev(o.device);
@@ -709,7 +717,7 @@ function paramPicker(o, redraw) {
   } }, [...new Set([...devices, o.device])].filter(Boolean).map((id) => h("option", { value: id, selected: id === o.device }, id)));
   const perTrack = d.addressing === "channel_per_track";
   const trSel = perTrack ? h("select", { "aria-label": t("macro.track"), onchange: (e) => { o.track = +e.target.value; touch(); } },
-    Array.from({ length: d.tracks || 1 }, (_, k) => h("option", { value: k + 1, selected: k + 1 === (o.track || 1) }, t("macro.trackn", { n: k + 1 }))))
+    Array.from({ length: d.tracks || 1 }, (_, k) => h("option", { value: k + 1, selected: k + 1 === (o.track || 1) }, trackLabel(songs || [], o.device, k + 1))))
     : h("span", { class: "hint" }, t("macro.channel", { n: d.channel || 1 }));
   const parSel = h("select", { "aria-label": t("macro.param"), onchange: (e) => {
     o.param = e.target.value === "__cc" ? "cc" + ((d.params || {})[o.param] ?? 1) : e.target.value; touch(); redraw();
@@ -756,7 +764,7 @@ function buildupEditor(song, sec, redraw) {
       touch(); redraw();
     } }, macros.map(({ m, scope }) => h("option", { value: m.id, selected: lane.macro === m.id }, t("macro.of." + scope, { name: m.name || "?" }))),
       h("option", { value: "__param", selected: !lane.macro }, t("buildup.lane.param")));
-    return h("div", { class: "lane" }, src, lane.macro ? null : paramPicker(lane, redraw),
+    return h("div", { class: "lane" }, src, lane.macro ? null : paramPicker(lane, redraw, [song]),
       num127(lane, "from", t("buildup.from"), 0), num127(lane, "to", t("buildup.to"), 127),
       h("select", { "aria-label": t("buildup.curve"), onchange: (e) => { lane.curve = e.target.value; touch(); } },
         CURVES.map((c) => h("option", { value: c, selected: c === (lane.curve || "linear") }, t("curve." + c)))),
@@ -864,7 +872,7 @@ async function viewMacros(songId, secId) {
             if (!confirm(t("macro.delete.confirm", { name: m.name || "?" }))) return;
             scope.macros.splice(i, 1); forget(m.id); touch(); drawAll();
           } }, t("project.delete"))),
-        m.targets.length ? m.targets.map((tg, k) => h("div", { class: "lane" }, paramPicker(tg, drawList),
+        m.targets.length ? m.targets.map((tg, k) => h("div", { class: "lane" }, paramPicker(tg, drawList, song ? [song] : P.songs),
           num127(tg, "min", t("macro.min"), 0), num127(tg, "max", t("macro.max"), 127),
           h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { m.targets.splice(k, 1); touch(); drawList(); } }, "✕")))
           : h("p", { class: "empty", style: "padding:4px 0" }, t("macro.notargets")),
