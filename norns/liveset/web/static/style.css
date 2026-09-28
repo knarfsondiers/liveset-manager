@@ -306,8 +306,6 @@ legend { padding: 0 6px; font-weight: 600; }
   .tools { gap: 8px; overflow-x: auto; }
   .control { grid-template-columns: 1fr 1fr; }
   .control.head { display: none; }
-  .figure { overflow-x: auto; }
-  .diagram { min-width: 640px; }
 }
 .dlg .field { align-content: start; }
 .dlg .field-row { align-items: start; }
@@ -356,3 +354,62 @@ input.num { width: 64px; }
   .faceplate-keys { max-width: none; }
 }
 .mini-out { margin: 0; font-size: 13px; opacity: .7; }
+
+/* guide: wide drawings on a computer, stacked cards on a phone */
+.narrow-only { display: none; }
+.guide-toc { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: -8px 0 8px; }
+.guide-toc a { color: var(--ink-soft); font-weight: 600; }
+.diagram.narrow { max-width: 460px; margin: 0 auto; }
+.diagram .g-c { text-anchor: middle; }
+.diagram .g-ramp { fill: none; stroke: var(--bass); stroke-width: 4; stroke-linecap: round; }
+.diagram .g-stop { fill: none; stroke: var(--ink-soft); stroke-dasharray: 5 4; }
+.diagram .g-drop { fill: var(--kick); opacity: .85; }
+.features { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.feature { padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.feature h3 { margin: 0; font-size: 20px; }
+.feature p { margin: 0; line-height: 1.4; }
+.feature .where { color: var(--ink-soft); font-size: 14px; }
+.feature-fig { margin: 4px 0; }
+.g-stack { display: grid; gap: 8px; }
+.g-card { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--plate-edge); border-radius: 8px; background: var(--panel); }
+.g-card span { color: var(--ink-soft); font-size: 15px; line-height: 1.35; }
+.g-card.g-norns { border-color: var(--instrument); border-width: 2px; }
+.g-nest { gap: 6px; }
+.g-nest .g-card { background: var(--plate); }
+.g-arrow { color: var(--ink-soft); font-size: 14px; padding-left: 12px; }
+.g-links { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 15px; }
+@media (max-width: 720px) {
+  .figure .wide-only { display: none; }
+  .narrow-only { display: grid; }
+  .features { grid-template-columns: 1fr; }
+}
+
+/* macro scope: project = blue, section = orange, everywhere the same */
+.scope-tag { justify-self: start; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  padding: 1px 6px; border-radius: 3px; color: #1b1b1b; background: var(--sc); white-space: nowrap; }
+.scope-project { --sc: var(--instrument); } .scope-section { --sc: var(--bass); }
+.slot.set { border-left: 4px solid var(--sc); }
+.macro.scope-project, .macro.scope-section { border-left: 5px solid var(--sc); }
+.available { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.chip { font-size: 14px; font-weight: 600; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--sc); }
+.slot-name { font-size: 15px; line-height: 1.15; overflow-wrap: anywhere; }
+.slot:not(.set) .slot-name { color: var(--ink-soft); font-weight: 500; }
+
+/* drag grip: a strip on the left of each section, a handle at the start of each song row */
+.grip { flex: none; display: grid; place-items: center; width: 26px; min-height: 34px; padding: 0; border: 1px solid var(--plate-edge);
+  border-radius: 6px; background: var(--panel); color: var(--ink-soft); font-size: 18px; line-height: 1; cursor: grab; touch-action: none; user-select: none; }
+.grip:hover, .grip:focus-visible { color: var(--ink); border-color: var(--ink-soft); }
+.grip:active { cursor: grabbing; }
+.section-row { grid-template-columns: 26px minmax(170px, 220px) 1fr; }
+.section-row > .grip { align-self: stretch; }
+.dragging { position: relative; z-index: 20; opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.25); transition: none; }
+.drop-mark { position: absolute; height: 4px; border-radius: 2px; background: var(--instrument); z-index: 30; pointer-events: none; }
+.section-tools { margin-left: 0; gap: 6px; margin-top: 4px; }
+.section-tools .btn.has { border-color: var(--sc); border-left-width: 4px; }
+@media (max-width: 640px) {
+  .section-row { grid-template-columns: 26px minmax(0, 1fr); }
+  .section-row > .plates { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .song-list .main-link { flex: 1 1 calc(100% - 40px); }
+}

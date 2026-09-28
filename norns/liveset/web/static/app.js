@@ -174,6 +174,53 @@ function addr(track) { return track.device + " " + track.track; }
 function camelotHue(k) { const n = parseInt(k, 10); return isNaN(n) ? 0 : ((n - 1) * 30 + 12) % 360; }
 function camelotTag(k) { return k ? h("span", { class: "camelot", style: "--h:" + camelotHue(k), title: KEY_NAME[k] }, k + " " + (KEY_NAME[k] || "")) : null; }
 
+// ---------- drag to reorder ----------
+// A grip on each row: drag it (mouse or finger) to drop the row exactly where it
+// goes; arrow keys move it one place. A line shows where it will land.
+function arrayMove(list, from, to) { const [x] = list.splice(from, 1); list.splice(to, 0, x); }
+function grip(label, getRows, index, onMove) {
+  const g = h("button", { type: "button", class: "grip", "aria-label": label, title: label }, "⠿");
+  g.addEventListener("keydown", (e) => {
+    const d = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    const to = index + d;
+    if (!d || to < 0 || to >= getRows().length) return;
+    e.preventDefault(); onMove(index, to);
+    requestAnimationFrame(() => { const b = getRows()[to]?.querySelector(".grip"); if (b) b.focus(); });
+  });
+  g.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    g.setPointerCapture(e.pointerId);
+    const rows = getRows(), row = rows[index];
+    const tops = rows.map((r) => { const b = r.getBoundingClientRect(); return { top: b.top + scrollY, mid: b.top + scrollY + b.height / 2, bottom: b.bottom + scrollY }; });
+    const box = row.parentElement.getBoundingClientRect();
+    const y0 = e.clientY + scrollY;
+    const mark = h("div", { class: "drop-mark", style: `left:${box.left + scrollX}px;width:${box.width}px` });
+    document.body.append(mark);
+    row.classList.add("dragging");
+    let to = index;
+    const move = (ev) => {
+      if (ev.clientY < 70) scrollBy(0, -14); else if (ev.clientY > innerHeight - 70) scrollBy(0, 14);
+      const y = ev.clientY + scrollY;
+      row.style.transform = `translateY(${y - y0}px)`;
+      let ins = tops.findIndex((r) => y < r.mid);
+      if (ins < 0) ins = tops.length;
+      to = ins > index ? ins - 1 : ins;
+      mark.style.top = (ins < tops.length ? tops[ins].top - 6 : tops[tops.length - 1].bottom + 4) + "px";
+      mark.hidden = to === index;
+    };
+    const end = () => {
+      g.removeEventListener("pointermove", move);
+      mark.remove(); row.classList.remove("dragging"); row.style.transform = "";
+      if (to !== index) onMove(index, to);
+    };
+    g.addEventListener("pointermove", move);
+    g.addEventListener("pointerup", end, { once: true });
+    g.addEventListener("pointercancel", () => { to = index; end(); }, { once: true });
+  });
+  return g;
+}
+
 // ---------- dialog ----------
 const dlg = () => document.getElementById("dialog");
 function openDialog(build) {
@@ -350,7 +397,8 @@ function viewProject() {
     touch();
     location.hash = link.song(P.category, P.name, s.id);
   }
-  function move(i, d) { const j = i + d; if (j < 0 || j >= P.songs.length) return; [P.songs[i], P.songs[j]] = [P.songs[j], P.songs[i]]; touch(); render(); }
+  const songRows = () => [...document.querySelectorAll(".song-list > li")];
+  const moveSong = (from, to) => { arrayMove(P.songs, from, to); touch(); render(); };
   function dup(i) {
     const c = JSON.parse(JSON.stringify(P.songs[i]));
     c.id = uid(); c.title = t("project.copyof", { name: c.title });
@@ -365,14 +413,13 @@ function viewProject() {
     conflictBanner(),
     h("h1", { class: "page-title" }, P.name),
     h("p", { class: "sub" }, t("project.intro")),
-    P.songs.length ? h("ul", { class: "rows plate" }, P.songs.map((s, i) => h("li", {},
+    P.songs.length ? h("ul", { class: "rows plate song-list" }, P.songs.map((s, i) => h("li", {},
+      grip(t("song.move"), songRows, i, moveSong),
       h("a", { class: "main-link", href: link.song(P.category, P.name, s.id) }, s.title),
       camelotTag(s.camelot),
       h("span", { class: "facts" }, s.bpm + " BPM"),
       h("span", { class: "facts" }, t("project.sections", { n: s.sections.length })),
-      h("button", { class: "btn quiet small", onclick: () => move(i, -1), disabled: i === 0, "aria-label": t("project.up") }, "↑"),
-      h("button", { class: "btn quiet small", onclick: () => move(i, 1), disabled: i === P.songs.length - 1, "aria-label": t("project.down") }, "↓"),
-      h("button", { class: "btn quiet small", onclick: () => dup(i) }, t("project.duplicate")),
+      h("button", { class: "btn small", onclick: () => dup(i) }, t("project.duplicate")),
       h("button", { class: "btn quiet small danger", onclick: () => del(i) }, t("project.delete")),
     ))) : h("p", { class: "empty plate" }, t("project.empty")),
     h("form", { class: "inline-form", onsubmit: addSong }, title, h("button", { class: "btn primary", type: "submit" }, t("project.addsong"))),
@@ -458,10 +505,8 @@ function songBody(song) {
   );
 }
 
-function moveSection(song, i, d) {
-  const j = i + d; if (j < 0 || j >= song.sections.length) return;
-  [song.sections[i], song.sections[j]] = [song.sections[j], song.sections[i]]; touch(); render();
-}
+function moveSection(song, from, to) { arrayMove(song.sections, from, to); touch(); render(); }
+const sectionRows = () => [...document.querySelectorAll(".section-row")];
 // a copy right after it: patterns, mutes, settings, macros, build-up
 function duplicateSection(song, i) {
   const c = JSON.parse(JSON.stringify(song.sections[i]));
@@ -523,6 +568,7 @@ function sectionRow(song, sec, i, devices) {
   });
 
   return h("section", { class: "plate section-row" },
+    grip(t("section.move"), sectionRows, i, (from, to) => moveSection(song, from, to)),
     h("div", { class: "section-meta" },
       h("button", { class: "section-name", onclick: () => editSection(song, i) },
         h("span", { class: "idx" }, i + 1), h("span", { class: "name" }, sec.name)),
@@ -531,10 +577,8 @@ function sectionRow(song, sec, i, devices) {
       sec.note ? h("p", { class: "section-note" }, sec.note) : null,
       h("div", { class: "pats" }, patterns),
       h("div", { class: "section-tools" },
-        h("button", { class: "btn quiet small", disabled: i === 0, "aria-label": t("section.left"), title: t("section.left"), onclick: () => moveSection(song, i, -1) }, "↑"),
-        h("button", { class: "btn quiet small", disabled: i === song.sections.length - 1, "aria-label": t("section.right"), title: t("section.right"), onclick: () => moveSection(song, i, 1) }, "↓"),
-        h("button", { class: "btn quiet small", onclick: () => duplicateSection(song, i) }, t("section.duplicate")),
-        h("a", { class: "btn quiet small", href: link.secMacros(S.project.category, S.project.name, song.id, sec.id) },
+        h("button", { class: "btn small", onclick: () => duplicateSection(song, i) }, "⧉ " + t("section.duplicate")),
+        h("a", { class: "btn small" + (nMacros || nSlots ? " has scope-section" : ""), href: link.secMacros(S.project.category, S.project.name, song.id, sec.id) },
           nMacros || nSlots ? t("section.macros.n", { n: nMacros, s: nSlots }) : t("section.macros")))),
     h("div", { class: "plates" }, plates));
 }
@@ -741,6 +785,18 @@ function macrosFor(sec) {
           ...(S.project.macros || []).map((m) => ({ m, scope: "project" }))];
 }
 function findMacro(sec, id) { const f = macrosFor(sec).find((x) => x.m.id === id); return f && f.m; }
+function macroScope(sec, id) { const f = macrosFor(sec).find((x) => x.m.id === id); return f && f.scope; }
+// macros to pick from, in two groups: this section's, then the project's
+function macroGroups(sec) {
+  const list = macrosFor(sec);
+  return ["section", "project"].map((sc) => {
+    const ms = list.filter((x) => x.scope === sc);
+    return ms.length ? h("optgroup", { label: t("macro.group." + sc) }, ms.map(({ m }) => h("option", { value: m.id }, m.name || "?"))) : null;
+  });
+}
+function scopeTag(sc, inherited) {
+  return h("span", { class: "scope-tag scope-" + sc }, t("scope." + sc) + (inherited ? " · " + t("scope.inherited") : ""));
+}
 
 // the build-up block of the section dialog
 const BUILD_BARS = [4, 8, 16, 32], STOP_BARS = [0, 1, 2, 4, 8], CURVES = ["linear", "in", "out"];
@@ -765,8 +821,8 @@ function buildupEditor(song, sec, redraw) {
       for (const key of ["macro", "device", "track", "param"]) delete lane[key];
       if (v !== "__param") lane.macro = v;
       touch(); redraw();
-    } }, macros.map(({ m, scope }) => h("option", { value: m.id, selected: lane.macro === m.id }, t("macro.of." + scope, { name: m.name || "?" }))),
-      h("option", { value: "__param", selected: !lane.macro }, t("buildup.lane.param")));
+    } }, macroGroups(sec), h("option", { value: "__param" }, t("buildup.lane.param")));
+    src.value = lane.macro || "__param";
     return h("div", { class: "lane" }, src, lane.macro ? null : paramPicker(lane, redraw, [song]),
       num127(lane, "from", t("buildup.from"), 0), num127(lane, "to", t("buildup.to"), 127),
       h("select", { "aria-label": t("buildup.curve"), onchange: (e) => { lane.curve = e.target.value; touch(); } },
@@ -819,7 +875,7 @@ async function viewMacros(songId, secId) {
   const scope = sec || P;
   scope.macros = scope.macros || []; scope.slots = scope.slots || {};
   crumbs(sec ? [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) },
-                { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: sec.name + " · " + t("macros.title") }]
+                { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: sec.name + " · " + t("section.macros") }]
              : [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) }, { label: t("macros.title") }]);
   if (!S.dirty && !S.conflict) setSave("saved");
   let presets = await loadPresets();
@@ -839,7 +895,7 @@ async function viewMacros(songId, secId) {
       const opts = [];
       if (sec) opts.push(h("option", { value: "__inherit" }, inh ? t("slot.inherit", { name: inh.name }) : t("slot.inherit.none")));
       opts.push(h("option", { value: "" }, t("slot.empty")));
-      for (const { m, scope: sc } of macrosFor(sec)) opts.push(h("option", { value: m.id }, t("macro.of." + sc, { name: m.name || "?" })));
+      opts.push(...macroGroups(sec).filter(Boolean));
       const select = h("select", { "aria-label": t("slot.n", { n: k }), onchange: (e) => {
         const v = e.target.value;
         if (sec) { if (v === "__inherit") delete sec.slots[k]; else sec.slots[k] = v; }
@@ -848,8 +904,10 @@ async function viewMacros(songId, secId) {
       } }, opts);
       select.value = value;
       const m = effective(k);
-      return h("div", { class: "slot" + (m ? " set" : "") + (sec && own !== undefined ? " own" : "") },
-        h("span", { class: "slot-n" }, k), select);
+      const sc = m && (sec && own !== undefined ? macroScope(sec, own) : "project");
+      return h("div", { class: "slot" + (m ? " set scope-" + sc : "") + (sec && own !== undefined ? " own" : "") },
+        h("span", { class: "slot-n" }, k), h("strong", { class: "slot-name" }, m ? m.name || "?" : "—"), select,
+        m ? scopeTag(sc, sec && own === undefined) : null);
     }));
   }
 
@@ -865,8 +923,8 @@ async function viewMacros(songId, secId) {
   function drawList() {
     fill(listBox, scope.macros.length ? scope.macros.map((m, i) => {
       m.targets = m.targets || [];
-      return h("section", { class: "plate macro" },
-        h("div", { class: "macro-head" },
+      return h("section", { class: "plate macro scope-" + (sec ? "section" : "project") },
+        h("div", { class: "macro-head" }, scopeTag(sec ? "section" : "project"),
           h("input", { type: "text", class: "macro-name", value: m.name || "", placeholder: t("macro.name"), "aria-label": t("macro.name"),
             oninput: (e) => { m.name = e.target.value; touch(); }, onchange: drawSlots }),
           h("span", { class: "facts" }, (() => { const ks = Object.keys(scope.slots).filter((k) => scope.slots[k] === m.id); return ks.length ? t("macro.inslots", { slots: ks.join(", ") }) : ""; })()),
@@ -944,6 +1002,8 @@ async function viewMacros(songId, secId) {
     h("h2", { class: "group-title" }, sec ? t("macros.section.own") : t("macros.list")),
     sec ? h("p", { class: "hint" }, t("macros.section.ownhelp"), " ", h("a", { href: link.macros(P.category, P.name) }, t("macros.project.link"))) : null,
     listBox,
+    sec && P.macros.length ? h("div", { class: "available" }, h("span", { class: "hint" }, t("macros.section.available")),
+      P.macros.map((m) => h("span", { class: "chip scope-project" }, m.name || "?"))) : null,
     h("div", { class: "inline-form" }, h("button", { class: "btn primary", onclick: addMacro }, "+ " + t("macro.add"))),
     sec ? [h("h2", { class: "group-title" }, t("take.title")), h("div", { class: "plate settings" }, takeBox)] : null,
     h("h2", { class: "group-title" }, t("preset.title")),
@@ -1396,14 +1456,14 @@ const SVG_DEFS = `<defs><marker id="g-arrow" viewBox="0 0 10 10" refX="9" refY="
 function entitiesSvg() {
   return `<svg viewBox="0 0 1000 560" class="diagram" role="img" aria-label="${esc(t("guide.entities"))}">${SVG_DEFS}
     ${svgBox(20, 30, 290, 210)}${svgText(36, 58, "guide.e.machines", "g-title")}${svgText(36, 84, "guide.e.machines.d", "g-t")}
-    ${svgBox(36, 158, 80, 30, "g-chip")}<text x="50" y="178" class="g-t"><tspan class="g-b">DT</tspan> DT2</text>
-    ${svgBox(124, 158, 80, 30, "g-chip")}<text x="138" y="178" class="g-t"><tspan class="g-b">DN</tspan> DN</text>
+    ${svgBox(36, 158, 80, 30, "g-chip")}<text x="46" y="178" class="g-t"><tspan class="g-b">DRM</tspan> ${esc(t("guide.e.dev1"))}</text>
+    ${svgBox(124, 158, 80, 30, "g-chip")}<text x="134" y="178" class="g-t"><tspan class="g-b">SYN</tspan> ${esc(t("guide.e.dev2"))}</text>
     ${svgBox(212, 158, 84, 30, "g-chip g-dash")}<text x="222" y="178" class="g-small">+ midi.guide</text>
     ${svgText(36, 222, "guide.e.machines.page", "g-small")}
 
     ${svgBox(20, 320, 290, 210)}${svgText(36, 348, "guide.e.category", "g-title")}${svgText(36, 374, "guide.e.category.d", "g-t")}
-    ${svgBox(36, 430, 258, 30, "g-chip")}<text x="50" y="450" class="g-t"><tspan class="g-b">DT</tspan>  ${esc(t("clock.master"))}</text>
-    ${svgBox(36, 466, 258, 30, "g-chip")}<text x="50" y="486" class="g-t"><tspan class="g-b">DN</tspan>  ${esc(t("clock.follower"))}</text>
+    ${svgBox(36, 430, 258, 30, "g-chip")}<text x="50" y="450" class="g-t"><tspan class="g-b">DRM</tspan>  ${esc(t("clock.master"))}</text>
+    ${svgBox(36, 466, 258, 30, "g-chip")}<text x="50" y="486" class="g-t"><tspan class="g-b">SYN</tspan>  ${esc(t("clock.follower"))}</text>
     ${svgArrow(165, 240, 165, 316, "guide.e.picks", 175, 284)}
 
     ${svgBox(350, 12, 630, 536, "g-box g-outer")}${svgText(368, 40, "guide.e.project", "g-title")}${svgText(368, 62, "guide.e.project.d", "g-small")}
@@ -1438,20 +1498,84 @@ function rigSvg() {
   </svg>`;
 }
 
+// the build-up: the ramp over its bars, the stop, the drop. Drawn narrow (420 wide)
+// so it stays legible on a phone.
+function buildupSvg() {
+  return `<svg viewBox="0 0 420 210" class="diagram narrow" role="img" aria-label="${esc(t("guide.b.title"))}">${SVG_DEFS}
+    <line x1="20" y1="150" x2="400" y2="150" class="g-line"/>
+    <path d="M24,142 C120,140 190,110 236,40" class="g-ramp"/>
+    <rect x="240" y="36" width="92" height="114" rx="6" class="g-stop"/>
+    ${svgText(286, 98, "guide.b.silence", "g-small g-c")}
+    <rect x="336" y="36" width="64" height="114" rx="6" class="g-drop"/>
+    ${svgText(368, 98, "guide.b.drop", "g-title g-c")}
+    ${svgText(24, 30, "guide.b.params", "g-small")}
+    ${svgText(128, 174, "guide.b.ramp", "g-t g-c")}${svgText(128, 194, "guide.b.ramp.d", "g-small g-c")}
+    ${svgText(286, 174, "guide.b.stop", "g-t g-c")}${svgText(286, 194, "guide.b.stop.d", "g-small g-c")}
+    ${svgText(368, 174, "guide.b.start", "g-t g-c")}
+  </svg>`;
+}
+
+// on a phone, the two wide drawings become stacked cards made of the same words
+function entitiesCards() {
+  const card = (k, extra) => h("div", { class: "g-card" + (extra ? " " + extra : "") },
+    h("strong", {}, t("guide.e." + k)), h("span", {}, t("guide.e." + k + ".d").replaceAll("\n", " ")));
+  const arrow = (k) => h("div", { class: "g-arrow" }, "↓ " + t("guide.e." + k));
+  return h("div", { class: "g-stack narrow-only" },
+    card("machines"), arrow("picks"), card("category"), arrow("contains"), card("project"),
+    h("div", { class: "g-card g-nest" }, h("strong", {}, t("guide.e.song")), h("span", {}, t("guide.e.song.d")),
+      card("tracks"), card("sections")),
+    card("norns", "g-norns"));
+}
+function rigCards() {
+  const LINKS = [["browser", "wifi", "norns"], ["controller", "buttons", "norns"], ["master", "clock", "norns"],
+                 ["norns", "send", "master"], ["norns", "relay", "follower"]];
+  return h("div", { class: "g-stack narrow-only" },
+    ["browser", "controller", "norns", "master", "follower"].map((k) => h("div", { class: "g-card" + (k === "norns" ? " g-norns" : "") },
+      h("strong", {}, t("guide.r." + k)), h("span", {}, t("guide.r." + k + ".d").replaceAll("\n", " ")))),
+    h("ul", { class: "g-links" }, LINKS.map(([a, l, b]) => h("li", {},
+      h("strong", {}, t("guide.r." + a)), " → ", h("strong", {}, t("guide.r." + b)), " : ", t("guide.r." + l)))));
+}
+
+// what each function does on stage, and where it is set
+const FEATURES = [
+  { k: "sections", href: null }, { k: "transitions" }, { k: "mix" },
+  { k: "macros" }, { k: "buildup", svg: true }, { k: "temp" },
+  { k: "controllers", href: "#/controllers" }, { k: "editor", href: "#/settings" },
+];
 function viewGuide() {
   crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.guide") }]);
   setSave("");
-  const fig = (svg, cap) => { const f = h("figure", { class: "plate figure" }); f.innerHTML = svg; f.append(h("figcaption", { class: "hint" }, cap)); return f; };
-  const STEPS = ["machines", "category", "project", "song", "controllers", "norns"];
+  const fig = (svg, cap, cards) => {
+    const f = h("figure", { class: "plate figure" });
+    f.innerHTML = svg;
+    f.firstElementChild.classList.add("wide-only");
+    if (cards) f.append(cards);
+    f.append(h("figcaption", { class: "hint" }, cap));
+    return f;
+  };
+  const STEPS = ["machines", "category", "project", "song", "macros", "controllers", "norns"];
   const HREF = { machines: "#/machines", controllers: "#/controllers", project: "#/" };
+  const feature = (f) => {
+    const box = h("section", { class: "plate feature" },
+      h("h3", {}, t("guide.f." + f.k)),
+      h("p", {}, t("guide.f." + f.k + ".d")),
+      h("p", { class: "where" }, f.href ? h("a", { href: f.href }, t("guide.f." + f.k + ".w")) : t("guide.f." + f.k + ".w")));
+    if (f.svg) { const d = h("div", { class: "feature-fig" }); d.innerHTML = buildupSvg(); box.insertBefore(d, box.children[2]); }
+    return box;
+  };
   mount(
     h("h1", { class: "page-title" }, t("guide.title")),
     h("p", { class: "sub" }, t("guide.intro")),
-    h("h2", { class: "group-title" }, t("guide.entities")),
-    fig(entitiesSvg(), t("guide.entities.cap")),
-    h("h2", { class: "group-title" }, t("guide.rig")),
-    fig(rigSvg(), t("guide.rig.cap")),
-    h("h2", { class: "group-title" }, t("guide.start")),
+    h("nav", { class: "guide-toc" }, ["entities", "rig", "stage", "start"].map((k) => h("a", { href: "#/guide", onclick: (e) => {
+      e.preventDefault(); document.getElementById("g-" + k).scrollIntoView({ behavior: "smooth" }); } }, t("guide." + k)))),
+    h("h2", { class: "group-title", id: "g-entities" }, t("guide.entities")),
+    fig(entitiesSvg(), t("guide.entities.cap"), entitiesCards()),
+    h("h2", { class: "group-title", id: "g-rig" }, t("guide.rig")),
+    fig(rigSvg(), t("guide.rig.cap"), rigCards()),
+    h("h2", { class: "group-title", id: "g-stage" }, t("guide.stage")),
+    h("p", { class: "sub" }, t("guide.stage.intro")),
+    h("div", { class: "features" }, FEATURES.map(feature)),
+    h("h2", { class: "group-title", id: "g-start" }, t("guide.start")),
     h("ol", { class: "plate steps" }, STEPS.map((k) => h("li", {},
       h("strong", {}, HREF[k] ? h("a", { href: HREF[k] }, t("guide.s." + k)) : t("guide.s." + k)),
       h("span", {}, t("guide.s." + k + ".d"))))),

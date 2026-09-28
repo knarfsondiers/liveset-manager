@@ -588,6 +588,14 @@ function Player.slots_of(song, i)
   return out
 end
 
+-- "section" when the slot's macro belongs to the section playing, else "project"
+function Player.slot_scope(k)
+  local m = Player.slots[k]
+  local sec = Player.song and Player.current and Player.song.sections[Player.current]
+  for _, sm in ipairs(sec and sec.macros or {}) do if sm == m then return "section" end end
+  return "project"
+end
+
 -- motorised knobs and LED rings follow the macros of the section
 function Player.feedback_slots()
   for k = 1, Player.SLOTS do

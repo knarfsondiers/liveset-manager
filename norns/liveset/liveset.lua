@@ -317,7 +317,11 @@ function redraw()
     draw_list(list_for("macros"), sel.macros, function(k)
       local m = Player.slots[k]
       return k .. " " .. (m and (m.name or "?") or "-")
-    end, nil, 20, 5, function(k)
+    end, function(k)
+      -- S: a macro of the section playing, P: the project's
+      if not Player.slots[k] then return " " end
+      return Player.slot_scope(k) == "section" and "S" or "P"
+    end, 20, 5, function(k)
       local m = Player.slots[k]
       local v = m and Player.macro_value[m.id]
       return v and tostring(v) or ""
