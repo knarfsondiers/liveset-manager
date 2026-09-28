@@ -424,3 +424,57 @@ input.num { width: 64px; }
 .dlg.confirm { max-width: 460px; }
 .dlg.confirm p { margin: 0; line-height: 1.45; }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+/* live page (desktop app): the norns screen on a computer */
+.live-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 14px; margin-bottom: 14px;
+  position: sticky; top: 58px; z-index: 5; }
+.live-bar select { font-size: 16px; font-weight: 600; }
+.live-beat { font-size: 26px; font-weight: 700; min-width: 64px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.live-beat.on { color: var(--ink); }
+.live-wait, .live-build { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--bass); }
+.live-spacer { flex: 1; }
+.btn.temp.on { background: var(--drums); border-color: var(--drums); color: #1b1b1b; }
+.btn.big { font-size: 20px; padding: 10px 20px; }
+.live { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) minmax(280px, 1.4fr); gap: 14px; align-items: start; }
+.live-col, .live-panel { padding: 12px 14px; display: grid; gap: 10px; align-content: start; }
+.live-side { display: grid; gap: 14px; }
+.live-songs, .live-targets { display: grid; gap: 6px; }
+.live-song, .live-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--plate-edge); border-radius: 8px; background: var(--panel); }
+.live-song .name, .live-target .name { flex: 1 1 100%; font-weight: 700; font-size: 17px; }
+.live-song.on { outline: 3px solid var(--ink); outline-offset: -1px; }
+.live-target { opacity: .6; }
+.live-target.harmonic { opacity: 1; }
+.live-target .mark { font-weight: 700; color: var(--good); }
+.live-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.live-sec { display: grid; gap: 4px; align-content: start; min-height: 96px; padding: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--key-off-edge); border-radius: 8px; background: var(--key-off); box-shadow: 0 3px 0 var(--key-off-edge); }
+.live-sec .idx { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+.live-sec .name { font-size: 20px; font-weight: 700; line-height: 1.1; }
+.live-sec .flags, .live-sec .note { font-size: 13px; color: var(--ink-soft); }
+.live-sec.on { background: var(--instrument); border-color: color-mix(in srgb, var(--instrument) 70%, #000); color: #111; }
+.live-sec.on .idx, .live-sec.on .flags, .live-sec.on .note { color: #1b1b1b; }
+.live-sec.armed { outline: 3px solid var(--bass); outline-offset: 2px; animation: armed 1s steps(2) infinite; }
+@keyframes armed { 50% { outline-color: transparent; } }
+.live-sec:active, .live-group:active { transform: translateY(2px); box-shadow: none; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.live-steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; }
+.live-steps li.done { color: var(--ink-soft); text-decoration: line-through; }
+.live-steps li.next { font-weight: 700; }
+.live-mix { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.live-group { min-height: 64px; font-size: 16px; font-weight: 700; border-radius: 8px; cursor: pointer; border: 1px solid var(--key-off-edge);
+  background: var(--key-off); color: var(--ink-soft); box-shadow: 0 3px 0 var(--key-off-edge); }
+.live-group.on { background: var(--c); color: #1b1b1b; border-color: color-mix(in srgb, var(--c) 70%, #000); }
+.live-macros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.live-slot { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--plate-edge); border-left: 4px solid var(--sc, var(--plate-edge)); border-radius: 6px; min-width: 0; }
+.live-slot.empty { opacity: .45; }
+.live-slot .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-slot input { width: 100%; }
+.live-foot { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 16px; }
+.chip.dev { border-color: var(--plate-edge); color: var(--ink-soft); margin-right: 4px; }
+.chip.dev.up { border-color: var(--good); color: var(--ink); }
+@media (max-width: 1000px) {
+  .live { grid-template-columns: 1fr; }
+  .live-bar { top: 90px; }
+}
+.live-panel > .camelot { justify-self: start; }

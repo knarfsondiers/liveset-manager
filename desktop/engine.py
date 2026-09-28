@@ -16,7 +16,7 @@ import time
 import rtmidi
 from lupa.lua53 import LuaRuntime, lua_type   # Lua 5.3, as on norns
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))   # norns_shim.lua and live.lua sit here
 REALTIME = {0xF8, 0xFA, 0xFB, 0xFC}
 
 

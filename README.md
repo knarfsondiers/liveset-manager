@@ -18,6 +18,11 @@ The **Guide** page of the editor draws all of this.
 
 > Status: early development. The web editor works; the norns script that plays the set is next.
 
+## Without norns
+
+`desktop/` is the same app for a computer (macOS, Windows, Linux): the same player and
+editor, with a Live page instead of the norns screen. See `desktop/README.md`.
+
 ## What's in here
 
 ```

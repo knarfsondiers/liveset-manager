@@ -263,6 +263,7 @@ function route() {
   if (parts[0] === "settings") return { view: "settings" };
   if (parts[0] === "machines") return { view: "machines" };
   if (parts[0] === "guide") return { view: "guide" };
+  if (parts[0] === "live") return { view: "live" };
   if (parts[0] === "controllers") return { view: "controllers" };
   if (parts[0] === "c" && parts.length >= 2) return { view: "category", c: parts[1].replace(/\?new$/, ""), fresh: parts[1].endsWith("?new") };
   if (parts[0] === "p" && parts.length >= 3) {
@@ -279,6 +280,12 @@ const link = { category: (c) => "#/c/" + encodeURIComponent(c),
 
 async function load() {
   const r = route();
+  if (r.view !== "live") liveStop();
+  if (r.view === "live") {
+    if (S.dirty) await flush();
+    S.project = null; S.key = null; S.conflict = false;
+    return viewLive();
+  }
   if (["settings", "machines", "guide", "category", "controllers"].includes(r.view)) {
     if (S.dirty) await flush();
     S.project = null; S.key = null; S.conflict = false;
@@ -1611,6 +1618,133 @@ function viewGuide() {
   );
 }
 
+// ---------- view: live (desktop app only) ----------
+// What the norns screen and keys do, for the desktop app: the engine plays the set
+// (the same player as norns), this page shows its state and sends actions.
+// Space: next step of a transition, or force a waiting step. Escape: cancel.
+const LIVE = { timer: null, key: "", st: null, dragging: false };
+async function liveAct(action, ...args) {
+  try { await api("POST", "live", { action, args }); } catch (e) { /* the next poll shows it */ }
+  livePoll();
+}
+function liveStop() { clearInterval(LIVE.timer); LIVE.timer = null; LIVE.key = ""; }
+async function livePoll() {
+  if (route().view !== "live") return liveStop();
+  let st;
+  try { st = await api("GET", "live"); } catch (e) { return; }
+  LIVE.st = st;
+  const { beat, tempo, clock, ...rest } = st;
+  const key = JSON.stringify(rest);
+  if (key !== LIVE.key && !LIVE.dragging) { LIVE.key = key; renderLive(st); }
+  liveClock(st);
+}
+function liveClock(st) {
+  const el = document.getElementById("live-beat");
+  if (el) {
+    const b = st.beat || 0;
+    el.textContent = st.running ? (Math.floor(b / 4) + 1) + "." + (b % 4 + 1) : t("live.stopped");
+    el.classList.toggle("on", !!st.running);
+  }
+  const c = document.getElementById("live-clock"), k = st.clock || {};
+  if (c) c.textContent = t("live.clock", { src: k.source || t("live.clock.internal"), bpm: k.bpm ?? "–",
+    jitter: k.tick_jitter_ms ?? "–", relay: k.relay_ms ?? "–", late: k.late_ms_avg ?? "–" });
+}
+function stepLabel(s, tr) {
+  if (s.kind === "layer") return t("live.step.layer", { device: s.device, layer: t("live.layer." + s.layer), song: tr.to });
+  if (s.kind === "extras") return t("live.step.extras", { song: tr.to });
+  if (s.kind === "cut") return t("live.step.cut", { song: tr.from || "" });
+  return t("live.step.end", { song: tr.from || "" });
+}
+function viewLive() {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.live") }]);
+  setSave("");
+  mount(h("p", { class: "hint" }, t("live.loading")));
+  LIVE.key = "";
+  if (!LIVE.timer) LIVE.timer = setInterval(livePoll, 150);
+  livePoll();
+}
+document.addEventListener("keydown", (e) => {
+  if (route().view !== "live" || !LIVE.st || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.getElementById("dialog").open) return;
+  if (e.key === " ") {
+    e.preventDefault();
+    if (LIVE.st.transition) liveAct("next"); else if (LIVE.st.pending.length) liveAct("force");
+  } else if (e.key === "Escape") liveAct("cancel");
+});
+function renderLive(st) {
+  const tr = st.transition;
+  const waiting = st.pending.length > 0;
+  // transport: Liveset, bar.beat, waiting / build-up, TEMP, cancel
+  const projects = h("select", { "aria-label": t("nav.projects"), onchange: (e) => { const p = st.projects[+e.target.value]; if (p) liveAct("load", p.category, p.name); } },
+    st.project ? null : h("option", { value: "" }, "—"),
+    st.projects.map((p, i) => h("option", { value: i, selected: st.project && p.category === st.project.category && p.name === st.project.name }, p.name)));
+  const bu = st.buildup;
+  const transport = h("section", { class: "plate live-bar" },
+    projects,
+    h("span", { id: "live-beat", class: "live-beat" }),
+    waiting ? h("span", { class: "live-wait" }, t("live.waiting", { devices: st.pending.join(" ") }),
+      h("button", { class: "btn small", onclick: () => liveAct("force") }, t("live.force"))) : st.cue ? h("span", { class: "live-wait" }, t("live.armed")) : null,
+    bu ? h("span", { class: "live-build" }, t(bu.phase === "stop" ? "live.build.stop" : "live.build.ramp", { n: bu.n, of: bu.of }),
+      h("button", { class: "btn small", onclick: () => liveAct("stop_buildup") }, t("live.build.end"))) : null,
+    h("span", { class: "live-spacer" }),
+    h("button", { class: "btn temp" + (st.temp != null ? " on" : ""), "aria-pressed": st.temp != null ? "true" : "false", onclick: () => liveAct("temp") },
+      st.temp != null ? t("live.temp.on", { n: st.temp }) : "TEMP"),
+    h("button", { class: "btn", onclick: () => liveAct("cancel"), title: "Esc" }, t("live.cancel")));
+
+  const songs = h("section", { class: "plate live-col" }, h("h2", { class: "block-title" }, t("live.songs")),
+    st.songs ? h("div", { class: "live-songs" }, st.songs.map((s, i) => h("button", { class: "live-song" + (st.song === i + 1 ? " on" : ""), onclick: () => liveAct("song", i + 1) },
+      h("span", { class: "name" }, s.title), camelotTag(s.camelot), h("span", { class: "facts" }, s.bpm + " BPM"))))
+      : h("p", { class: "empty" }, t("live.nosongs")));
+
+  const sections = h("section", { class: "plate live-col" }, h("h2", { class: "block-title" }, t("song.sections")),
+    st.sections ? h("div", { class: "live-sections" }, st.sections.map((s, i) => h("button", {
+      class: "live-sec" + (st.current === i + 1 ? " on" : "") + (st.armed === i + 1 ? " armed" : ""), onclick: () => liveAct("launch", i + 1) },
+      h("span", { class: "idx" }, i + 1), h("span", { class: "name" }, s.name),
+      h("span", { class: "flags" }, [s.entry && t("song.entry"), s.buildup && t("live.buildup")].filter(Boolean).join(" · ")),
+      s.note ? h("span", { class: "note" }, s.note) : null)))
+      : h("p", { class: "empty" }, t("live.nosections")));
+
+  let transition;
+  if (tr) {
+    transition = h("section", { class: "plate live-panel" },
+      h("h2", { class: "block-title" }, "→ " + tr.to), camelotTag(tr.to_camelot),
+      h("p", { class: "hint" }, t("live.kind." + tr.kind) + " → " + (tr.entry || "?")),
+      tr.step === 0 && tr.options.length > 1 ? h("div", { class: "seg" }, tr.options.map((k, i) =>
+        h("button", { class: "btn small" + (tr.option === i + 1 ? " primary" : ""), onclick: () => liveAct("option", i + 1 - tr.option) }, t("live.kind." + k)))) : null,
+      h("ol", { class: "live-steps" }, tr.steps.map((s, i) => h("li", { class: i < tr.step ? "done" : i === tr.step ? "next" : "" }, stepLabel(s, tr)))),
+      h("div", { class: "inline-form", style: "margin:0" },
+        h("button", { class: "btn primary big", onclick: () => liveAct("next"), title: t("live.space") },
+          waiting ? t("live.force") : tr.step >= tr.steps.length ? t("live.step.done") : t("live.step.next")),
+        h("button", { class: "btn", onclick: () => liveAct("abort") }, t("live.abort"))));
+  } else {
+    transition = h("section", { class: "plate live-panel" }, h("h2", { class: "block-title" }, t("live.transition")),
+      st.targets && st.targets.length ? h("div", { class: "live-targets" }, st.targets.map((g) => h("button", {
+        class: "live-target" + (g.harmonic ? " harmonic" : ""), onclick: () => liveAct("transition", g.index) },
+        h("span", { class: "mark" }, g.harmonic ? "=" : ""), h("span", { class: "name" }, g.title), camelotTag(g.camelot),
+        h("span", { class: "facts" }, g.bpm + " BPM" + (g.tempo ? "" : " !")))))
+        : h("p", { class: "empty" }, t("live.notargets")));
+  }
+
+  const mix = h("section", { class: "plate live-panel" }, h("h2", { class: "block-title" }, t("live.mix")),
+    h("div", { class: "live-mix" }, MIX.map((g) => h("button", { class: "live-group mix-" + g + (st.cut[g] ? "" : " on"),
+      "aria-pressed": st.cut[g] ? "false" : "true", onclick: () => liveAct("cut", g) }, t("mix." + g)))));
+
+  const macros = h("section", { class: "plate live-panel" }, h("h2", { class: "block-title" }, "Macros"),
+    h("div", { class: "live-macros" }, st.slots.map((m, i) => h("label", { class: "live-slot" + (m ? " scope-" + m.scope : " empty") },
+      h("span", { class: "slot-n" }, i + 1), h("span", { class: "name" }, m ? m.name : "—"),
+      m ? h("input", { type: "range", min: 0, max: 127, value: m.value ?? 0, "aria-label": t("slot.n", { n: i + 1 }),
+        onpointerdown: () => { LIVE.dragging = true; },
+        onpointerup: () => { LIVE.dragging = false; },
+        oninput: (e) => { api("POST", "live", { action: "macro", args: [i + 1, +e.target.value] }).catch(() => {}); } }) : null))));
+
+  const foot = h("footer", { class: "live-foot hint" },
+    h("span", {}, st.devices.map((d) => h("span", { class: "chip dev" + (d.connected ? " up" : "") }, d.id + (d.clock === "master" ? " ⏱" : "") + (d.connected && !d.echo ? " " + t("live.noecho") : "")))),
+    st.controllers.length ? h("span", {}, t("live.controllers", { names: st.controllers.join(", ") })) : null,
+    h("span", { id: "live-clock" }));
+
+  mount(transport, h("div", { class: "live" }, songs, sections, h("div", { class: "live-side" }, transition, mix, macros)), foot);
+  liveClock(st);
+}
+
 // ---------- view: settings ----------
 const QUANTIZE = [0, 1, 4, 8, 16];   // beats
 async function viewSettings() {
@@ -1670,6 +1804,8 @@ async function start() {
     S.deviceOrder = d.order || Object.keys(S.devices);
   } catch (e) { /* no devices file yet: editor still opens */ }
   try { S.categories = (await api("GET", "categories")).categories || {}; } catch (e) { /* none yet */ }
+  // the desktop app plays the set itself: its Live page replaces the norns screen
+  try { await api("GET", "live"); document.getElementById("live-link").hidden = false; } catch (e) { /* on norns */ }
   load();
 }
 start();

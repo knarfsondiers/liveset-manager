@@ -1,0 +1,31 @@
+# Builds the desktop app for macOS, Windows and Linux (PyInstaller builds for the
+# system it runs on). Run it from the Actions tab, or push a tag desktop-v*.
+name: desktop app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ALSA and Tk (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libjack-jackd2-dev python3-tk
+      - name: Build
+        shell: bash
+        env:
+          PYTHON: python
+        run: desktop/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liveset-manager-${{ runner.os }}
+          path: desktop/dist/
