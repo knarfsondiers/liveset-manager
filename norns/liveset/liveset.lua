@@ -111,6 +111,14 @@ local function control_label(k)
   return (n and ("n" .. n) or ("cc" .. c)) .. " ch" .. ch
 end
 
+-- "waiting DT": the devices whose pattern switch has not come back yet
+local function waiting_label()
+  local ids = {}
+  for id in pairs(Player.pending or {}) do ids[#ids + 1] = id end
+  table.sort(ids)
+  return t("armed") .. (#ids > 0 and (" " .. table.concat(ids, " ")) or "")
+end
+
 local function header(left, right)
   screen.level(15)
   screen.move(0, 7)
@@ -214,7 +222,7 @@ function redraw()
       elseif Player.armed then
         screen.level(15)
         screen.move(128, 63)
-        screen.text_right(t("armed"))
+        screen.text_right(waiting_label())
       end
     end
   end
@@ -225,7 +233,7 @@ function redraw()
       header("> " .. tr.to.title, key_label(tr.to.camelot))
       screen.level(tr.step == 0 and 15 or 6)
       screen.move(0, 19)
-      screen.text(t("p_" .. opt.kind))
+      screen.text(t("p_" .. opt.kind) .. " > " .. (tr.to.sections[tr.entry] and tr.to.sections[tr.entry].name or "?"))
       if tr.step == 0 and #tr.options > 1 then
         screen.level(3)
         screen.move(128, 19)
@@ -251,7 +259,7 @@ function redraw()
       end
       screen.level(Player.cue and (beat_blink and 15 or 4) or 5)
       screen.move(0, 63)
-      screen.text(Player.cue and t("armed") or t("next_step"))
+      screen.text(Player.cue and waiting_label() or t("next_step"))
       screen.level(3)
       screen.move(128, 63)
       screen.text_right(t("abort"))

@@ -1054,10 +1054,22 @@ function Player.bpm_ok(a, b)
   return a and b and math.abs(b - a) <= range
 end
 
-local function entry_index(song)
+-- where a transition arrives: the section marked for it, else the first one where the
+-- kick plays (else any beat): arriving on an intro without a beat would stop A's beat
+-- on the devices that carry it, with nothing to take over
+function Player.entry_index(song)
   for k, s in ipairs(song.sections) do if s.entry then return k end end
+  for _, want in ipairs({ function(t) return Player.role(t) == "kick" end,
+                          function(t) return Player.layer(t) == "rhythm" end }) do
+    for k, s in ipairs(song.sections) do
+      for _, t in ipairs(song.tracks) do
+        if Player.devices[t.device] and not (s.muted or {})[t.id] and want(t) then return k end
+      end
+    end
+  end
   return 1
 end
+local entry_index = Player.entry_index
 
 -- A transition starts from whatever A plays now and brings song B in layer by
 -- layer: rhythm, then bass, then the other instruments, one device per step.
@@ -1117,8 +1129,24 @@ local function plan(A_live, B, e, harmonic)
   end
 
   -- turn B's tracks on, on one device; returns true if something new plays
-  local function bring(id, pred)
+  -- force: the last step, everything moves whatever it costs
+  local function bring(id, pred, force)
     local s = sim[id]
+    -- a device still carrying A's beat does not switch pattern to B unless B brings
+    -- a beat on it at the same time: its pattern change would stop A's beat
+    if not force and s and not s.b then
+      local pat = section_pattern(B, e, id)
+      if pat and pat ~= Player.pattern_now[id] then
+        local a_beat, b_beat = false, false
+        for _, t in ipairs(s.tracks) do
+          if not s.muted[t.id] and Player.layer(t) == "rhythm" then a_beat = true end
+        end
+        for _, t in ipairs(Bst[id].tracks) do
+          if b_on(id, t) and Player.layer(t) == "rhythm" and (pred(t) or playing[Player.role(t)]) then b_beat = true end
+        end
+        if a_beat and not b_beat then return false end
+      end
+    end
     if not (s and s.b) then
       local muted = {}
       for _, t in ipairs(Bst[id].tracks) do muted[t.id] = true end
@@ -1183,7 +1211,7 @@ local function plan(A_live, B, e, harmonic)
   -- and B's entry section in full (with its settings)
   local extras = false
   for _, id in ipairs(B_devices) do
-    if bring(id, function() return true end) then extras = true end
+    if bring(id, function() return true end, true) then extras = true end
   end
   for id, s in pairs(sim) do
     if not s.b then
