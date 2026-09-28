@@ -9,6 +9,9 @@ Nothing is tied to one brand: every device is described by a profile (pattern fo
 - **Devices** — the library of profiles, shared by every project.
 - **Category** — a rig: which devices it uses, in which order, and which one is the clock master. A category never set up uses the whole library.
 - **Project** — one live set, in a category: songs, their tracks (device + track number) and sections.
+- **Macros** — one knob moves several parameters, each between its own min and max; defined for the project or a section, placed in 16 slots (sections override the project's), presets shared by every project and added together.
+- **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
+- **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.
 - **Controllers** — the buttons that launch sections and cut mix groups, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
 
 The **Guide** page of the editor draws all of this.

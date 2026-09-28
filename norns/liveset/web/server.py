@@ -3,9 +3,10 @@
 
 Standard library only (Python 3.9, no pip on norns).
 Data: dust/data/liveset/  (devices.json, categories.json, settings.json,
-      <category>/<project>.json)
+      macros.json, <category>/<project>.json)
 devices.json is the library of device profiles; categories.json says which of them
-each category uses, in which order, and which one is the clock master.
+each category uses, in which order, and which one is the clock master. macros.json
+holds the macro presets, shared by every project.
 Error responses carry a stable "error" code; the client translates it.
 """
 import json
@@ -116,6 +117,17 @@ def check_categories(d):
             raise ApiError(400, "bad_categories")
         if sum(u.get("clock") == "master" for u in used) > 1:
             raise ApiError(400, "two_masters")
+    return d
+
+
+def check_presets(d):
+    presets = d.get("presets")
+    if not isinstance(presets, dict):
+        raise ApiError(400, "bad_presets")
+    for name, macros in presets.items():
+        check_name(name)
+        if not isinstance(macros, list) or not all(isinstance(m, dict) and isinstance(m.get("targets"), list) for m in macros):
+            raise ApiError(400, "bad_presets")
     return d
 
 
@@ -255,6 +267,18 @@ class Handler(SimpleHTTPRequestHandler):
         path = os.path.join(DATA, "categories.json")
         with lock:
             backup_file(path, "categories")
+            write_json(path, data)
+        return 200, {"ok": True}
+
+    def get_macros(self, q):
+        path = os.path.join(DATA, "macros.json")
+        return 200, read_json(path) if os.path.exists(path) else {"version": 1, "presets": {}}
+
+    def put_macros(self, q):
+        data = check_presets(self.body())
+        path = os.path.join(DATA, "macros.json")
+        with lock:
+            backup_file(path, "macros")
             write_json(path, data)
         return 200, {"ok": True}
 

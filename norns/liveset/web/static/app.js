@@ -207,12 +207,17 @@ function route() {
   if (parts[0] === "guide") return { view: "guide" };
   if (parts[0] === "controllers") return { view: "controllers" };
   if (parts[0] === "c" && parts.length >= 2) return { view: "category", c: parts[1].replace(/\?new$/, ""), fresh: parts[1].endsWith("?new") };
-  if (parts[0] === "p" && parts.length >= 3) return { view: parts[3] === "s" ? "song" : "project", c: parts[1], p: parts[2], song: parts[4] };
+  if (parts[0] === "p" && parts.length >= 3) {
+    const view = parts[3] === "m" ? "macros" : parts[3] === "s" ? (parts[5] === "m" ? "secmacros" : "song") : "project";
+    return { view, c: parts[1], p: parts[2], song: parts[4], section: parts[6] };
+  }
   return { view: "projects" };
 }
 const link = { category: (c) => "#/c/" + encodeURIComponent(c),
                project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeURIComponent(p),
-               song: (c, p, id) => link.project(c, p) + "/s/" + id };
+               song: (c, p, id) => link.project(c, p) + "/s/" + id,
+               macros: (c, p) => link.project(c, p) + "/m",
+               secMacros: (c, p, song, sec) => link.song(c, p, song) + "/m/" + sec };
 
 async function load() {
   const r = route();
@@ -249,6 +254,8 @@ function render() {
   if (r.view === "projects") return;
   if (r.view === "project") return viewProject();
   if (r.view === "song") return viewSong(r.song);
+  if (r.view === "macros") return viewMacros();
+  if (r.view === "secmacros") return viewMacros(r.song, r.section);
 }
 
 function crumbs(items) {
@@ -369,6 +376,8 @@ function viewProject() {
       h("button", { class: "btn quiet small danger", onclick: () => del(i) }, t("project.delete")),
     ))) : h("p", { class: "empty plate" }, t("project.empty")),
     h("form", { class: "inline-form", onsubmit: addSong }, title, h("button", { class: "btn primary", type: "submit" }, t("project.addsong"))),
+    h("div", { class: "inline-form" }, h("a", { class: "btn", href: link.macros(P.category, P.name) },
+      t("project.macros", { n: (P.macros || []).length })), h("span", { class: "hint" }, t("project.macros.hint"))),
     h("div", { class: "inline-form" }, h("label", { class: "readout" }, h("span", {}, t("project.tolerance")),
       h("span", { style: "display:flex;gap:6px;align-items:center;font-size:16px;color:inherit" }, tol, "%"))),
   );
@@ -449,9 +458,25 @@ function songBody(song) {
   );
 }
 
+function moveSection(song, i, d) {
+  const j = i + d; if (j < 0 || j >= song.sections.length) return;
+  [song.sections[i], song.sections[j]] = [song.sections[j], song.sections[i]]; touch(); render();
+}
+// a copy right after it: patterns, mutes, settings, macros, build-up
+function duplicateSection(song, i) {
+  const c = JSON.parse(JSON.stringify(song.sections[i]));
+  c.id = uid(); c.name = t("project.copyof", { name: c.name }); c.entry = false;
+  song.sections.splice(i + 1, 0, c); touch(); render();
+}
+function buildupLabel(song, b) {
+  const to = song.sections.find((x) => x.id === b.target);
+  return t("buildup.flag", { bars: b.bars, to: to ? to.name : "—" }) + (b.stop ? " · " + t("buildup.flag.stop", { bars: b.stop }) : "");
+}
+
 function sectionRow(song, sec, i, devices) {
   sec.muted = sec.muted || {};
   const flags = [sec.entry && t("song.entry"), sec.exit && t("song.exit")].filter(Boolean);
+  const nMacros = (sec.macros || []).length, nSlots = Object.keys(sec.slots || {}).length;
   const patterns = devices.filter((d) => hasPatterns(dev(d))).map((d) => {
     const fmt = patternFormat(dev(d));
     const v = (sec.patterns || {})[d] || "";
@@ -499,8 +524,15 @@ function sectionRow(song, sec, i, devices) {
       h("button", { class: "section-name", onclick: () => editSection(song, i) },
         h("span", { class: "idx" }, i + 1), h("span", { class: "name" }, sec.name)),
       flags.length ? h("span", { class: "flag" }, flags.join(" / ")) : null,
+      sec.buildup ? h("span", { class: "flag buildup" }, buildupLabel(song, sec.buildup)) : null,
       sec.note ? h("p", { class: "section-note" }, sec.note) : null,
-      h("div", { class: "pats" }, patterns)),
+      h("div", { class: "pats" }, patterns),
+      h("div", { class: "section-tools" },
+        h("button", { class: "btn quiet small", disabled: i === 0, "aria-label": t("section.left"), title: t("section.left"), onclick: () => moveSection(song, i, -1) }, "↑"),
+        h("button", { class: "btn quiet small", disabled: i === song.sections.length - 1, "aria-label": t("section.right"), title: t("section.right"), onclick: () => moveSection(song, i, 1) }, "↓"),
+        h("button", { class: "btn quiet small", onclick: () => duplicateSection(song, i) }, t("section.duplicate")),
+        h("a", { class: "btn quiet small", href: link.secMacros(S.project.category, S.project.name, song.id, sec.id) },
+          nMacros || nSlots ? t("section.macros.n", { n: nMacros, s: nSlots }) : t("section.macros")))),
     h("div", { class: "plates" }, plates));
 }
 
@@ -627,6 +659,9 @@ function editSection(song, i) {
       const j = i + d; if (j < 0 || j >= song.sections.length) return;
       [song.sections[i], song.sections[j]] = [song.sections[j], song.sections[i]]; touch(); close();
     }
+    const buildBox = h("div", {});
+    function drawBuild() { fill(buildBox, buildupEditor(song, sec, drawBuild)); }
+    drawBuild();
     return h("form", { class: "dlg", method: "dialog" },
       h("h2", {}, t("section.title")),
       h("label", { class: "field" }, h("span", {}, t("section.name")),
@@ -640,10 +675,11 @@ function editSection(song, i) {
           const tr = song.tracks[0];
           sec.params.push({ track: tr.id, param: paramsOf(tr.id)[0] || "", value: 64 }); touch(); drawParams();
         } }, "+ " + t("section.param.add")) : null),
+      h("fieldset", {}, h("legend", {}, t("buildup.title")), buildBox),
       h("div", { class: "dlg-actions" },
         h("div", { class: "right" },
-          h("button", { class: "btn quiet small", type: "button", disabled: i === 0, onclick: () => move(-1) }, "← " + t("section.left")),
-          h("button", { class: "btn quiet small", type: "button", disabled: i === song.sections.length - 1, onclick: () => move(1) }, t("section.right") + " →")),
+          h("button", { class: "btn quiet small", type: "button", disabled: i === 0, onclick: () => move(-1) }, "↑ " + t("section.left")),
+          h("button", { class: "btn quiet small", type: "button", disabled: i === song.sections.length - 1, onclick: () => move(1) }, "↓ " + t("section.right"))),
         h("div", { class: "right" },
           h("button", { class: "btn danger", type: "button", onclick: () => {
             if (!confirm(t("section.delete.confirm", { name: sec.name }))) return;
@@ -652,6 +688,256 @@ function editSection(song, i) {
           h("button", { class: "btn primary", type: "submit" }, t("btn.done")))),
     );
   });
+}
+
+// ---------- parameters, macros, build-ups ----------
+// A parameter is { device, track, param }: param is a name of the device's CC table,
+// or "cc<n>" for a CC the table does not list. norns sends it on the track's channel.
+function paramPicker(o, redraw) {
+  const devices = categoryDevices(S.project.category).map((u) => u.id);
+  if (!o.device) o.device = devices[0] || "";
+  const d = dev(o.device);
+  const names = Object.keys(d.params || {}).sort();
+  if (!o.param) o.param = names[0] || "cc1";
+  const custom = /^cc\d+$/.test(o.param);
+  const devSel = h("select", { "aria-label": t("macro.device"), onchange: (e) => {
+    o.device = e.target.value;
+    const nd = dev(o.device);
+    if (!/^cc\d+$/.test(o.param) && !(o.param in (nd.params || {}))) o.param = Object.keys(nd.params || {}).sort()[0] || "cc1";
+    if ((o.track || 1) > nd.tracks) o.track = 1;
+    touch(); redraw();
+  } }, [...new Set([...devices, o.device])].filter(Boolean).map((id) => h("option", { value: id, selected: id === o.device }, id)));
+  const perTrack = d.addressing === "channel_per_track";
+  const trSel = perTrack ? h("select", { "aria-label": t("macro.track"), onchange: (e) => { o.track = +e.target.value; touch(); } },
+    Array.from({ length: d.tracks || 1 }, (_, k) => h("option", { value: k + 1, selected: k + 1 === (o.track || 1) }, t("macro.trackn", { n: k + 1 }))))
+    : h("span", { class: "hint" }, t("macro.channel", { n: d.channel || 1 }));
+  const parSel = h("select", { "aria-label": t("macro.param"), onchange: (e) => {
+    o.param = e.target.value === "__cc" ? "cc" + ((d.params || {})[o.param] ?? 1) : e.target.value; touch(); redraw();
+  } }, names.map((n) => h("option", { value: n, selected: n === o.param }, n + " · " + d.params[n])),
+    h("option", { value: "__cc", selected: custom }, t("macro.othercc")));
+  const ccIn = custom ? h("input", { type: "number", min: 0, max: 127, value: +o.param.slice(2), "aria-label": "CC", class: "num",
+    onchange: (e) => { o.param = "cc" + Math.max(0, Math.min(127, +e.target.value || 0)); e.target.value = o.param.slice(2); touch(); } }) : null;
+  return [devSel, trSel, parSel, ccIn];
+}
+function num127(obj, key, label, dflt) {
+  return h("label", { class: "mini-field" }, h("span", {}, label), h("input", { type: "number", min: 0, max: 127, value: obj[key] ?? dflt, class: "num",
+    onchange: (e) => { obj[key] = Math.max(0, Math.min(127, parseInt(e.target.value, 10) || 0)); e.target.value = obj[key]; touch(); } }));
+}
+
+// macros a section can use: its own, then the project's
+function macrosFor(sec) {
+  return [...(sec ? (sec.macros || []).map((m) => ({ m, scope: "section" })) : []),
+          ...(S.project.macros || []).map((m) => ({ m, scope: "project" }))];
+}
+function findMacro(sec, id) { const f = macrosFor(sec).find((x) => x.m.id === id); return f && f.m; }
+
+// the build-up block of the section dialog
+const BUILD_BARS = [4, 8, 16, 32], STOP_BARS = [0, 1, 2, 4, 8], CURVES = ["linear", "in", "out"];
+function buildupEditor(song, sec, redraw) {
+  const b = sec.buildup;
+  const on = h("label", {}, h("input", { type: "checkbox", checked: !!b, onchange: (e) => {
+    if (e.target.checked) {
+      const next = song.sections[song.sections.indexOf(sec) + 1];
+      sec.buildup = { bars: 8, target: next ? next.id : "", stop: 0, reset: true, lanes: [] };
+    } else delete sec.buildup;
+    touch(); redraw();
+  } }), t("buildup.on"));
+  if (!b) return [h("div", { class: "checks" }, on), h("p", { class: "hint", style: "margin:0" }, t("buildup.help"))];
+  b.lanes = b.lanes || [];
+  const sel = (label, value, options, set) => h("label", { class: "field" }, h("span", {}, label),
+    h("select", { onchange: (e) => { set(e.target.value); touch(); redraw(); } },
+      options.map(([v, l]) => h("option", { value: v, selected: String(v) === String(value) }, l))));
+  const macros = macrosFor(sec);
+  const lanes = b.lanes.map((lane, k) => {
+    const src = h("select", { "aria-label": t("buildup.lane.source"), onchange: (e) => {
+      const v = e.target.value;
+      for (const key of ["macro", "device", "track", "param"]) delete lane[key];
+      if (v !== "__param") lane.macro = v;
+      touch(); redraw();
+    } }, macros.map(({ m, scope }) => h("option", { value: m.id, selected: lane.macro === m.id }, t("macro.of." + scope, { name: m.name || "?" }))),
+      h("option", { value: "__param", selected: !lane.macro }, t("buildup.lane.param")));
+    return h("div", { class: "lane" }, src, lane.macro ? null : paramPicker(lane, redraw),
+      num127(lane, "from", t("buildup.from"), 0), num127(lane, "to", t("buildup.to"), 127),
+      h("select", { "aria-label": t("buildup.curve"), onchange: (e) => { lane.curve = e.target.value; touch(); } },
+        CURVES.map((c) => h("option", { value: c, selected: c === (lane.curve || "linear") }, t("curve." + c)))),
+      h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { b.lanes.splice(k, 1); touch(); redraw(); } }, "✕"));
+  });
+  return [
+    h("div", { class: "checks" }, on),
+    h("div", { class: "field-row" },
+      sel(t("buildup.bars"), b.bars, BUILD_BARS.map((n) => [n, t("buildup.nbars", { n })]), (v) => { b.bars = +v; }),
+      sel(t("buildup.target"), b.target || "", [["", t("buildup.notarget")], ...song.sections.filter((x) => x !== sec).map((x) => [x.id, x.name])], (v) => { b.target = v; }),
+      sel(t("buildup.stop"), b.stop || 0, STOP_BARS.map((n) => [n, n ? t("buildup.nbars", { n }) : t("buildup.nostop")]), (v) => { b.stop = +v; })),
+    h("label", { class: "checks" }, h("input", { type: "checkbox", checked: b.reset !== false, onchange: (e) => { b.reset = e.target.checked; touch(); } }), t("buildup.reset")),
+    h("div", { class: "field" }, h("span", {}, t("buildup.lanes")),
+      lanes.length ? lanes : h("p", { class: "empty", style: "padding:4px 0" }, t("buildup.nolanes")),
+      h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
+        b.lanes.push(macros.length ? { macro: macros[0].m.id, from: 0, to: 127, curve: "linear" } : { from: 0, to: 127, curve: "linear" });
+        touch(); redraw();
+      } }, "+ " + t("buildup.addlane"))),
+    h("p", { class: "hint", style: "margin:0" }, t(b.stop ? "buildup.stop.help" : "buildup.drop.help")),
+  ];
+}
+
+// macro presets, shared by every project (macros.json)
+async function loadPresets() {
+  try { return (await api("GET", "macros")).presets || {}; } catch (e) { return {}; }
+}
+async function savePresets(presets) {
+  try { await api("PUT", "macros", { version: 1, presets }); return true; } catch (e) { alert(errText(e)); return false; }
+}
+// copies with fresh ids; returns old id -> new id
+function addCopies(list, macros) {
+  const ids = {};
+  for (const m of macros) {
+    const c = JSON.parse(JSON.stringify(m));
+    ids[m.id] = c.id = uid();
+    list.push(c);
+  }
+  return ids;
+}
+
+// the macros page: the project's (no song), or a section's, which can override the
+// project's slots
+async function viewMacros(songId, secId) {
+  const P = S.project;
+  P.macros = P.macros || []; P.slots = P.slots || {};
+  const song = songId && P.songs.find((s) => s.id === songId);
+  const sec = song && song.sections.find((x) => x.id === secId);
+  if (songId && !sec) return mount(h("p", { class: "banner" }, t("song.notfound")));
+  const scope = sec || P;
+  scope.macros = scope.macros || []; scope.slots = scope.slots || {};
+  crumbs(sec ? [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) },
+                { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: sec.name + " · " + t("macros.title") }]
+             : [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) }, { label: t("macros.title") }]);
+  if (!S.dirty && !S.conflict) setSave("saved");
+  let presets = await loadPresets();
+
+  const slotBox = h("div", { class: "slots" }), listBox = h("div", {}), presetBox = h("div", {}), takeBox = h("div", {});
+  const inherited = (k) => P.slots[k] ? findMacro(null, P.slots[k]) : null;
+  const effective = (k) => { const o = sec ? sec.slots[k] : undefined; return o === undefined ? inherited(k) : (o ? findMacro(sec, o) : null); };
+  const freeSlot = () => { for (let k = 1; k <= SLOTS; k++) if (!effective(String(k))) return String(k); };
+  function drawAll() { drawSlots(); drawList(); drawPresets(); drawTake(); }
+
+  function drawSlots() {
+    fill(slotBox, Array.from({ length: SLOTS }, (_, i) => {
+      const k = String(i + 1);
+      const own = sec ? sec.slots[k] : P.slots[k];
+      const inh = sec && inherited(k);
+      const value = sec ? (own === undefined ? "__inherit" : own) : (own || "");
+      const opts = [];
+      if (sec) opts.push(h("option", { value: "__inherit" }, inh ? t("slot.inherit", { name: inh.name }) : t("slot.inherit.none")));
+      opts.push(h("option", { value: "" }, t("slot.empty")));
+      for (const { m, scope: sc } of macrosFor(sec)) opts.push(h("option", { value: m.id }, t("macro.of." + sc, { name: m.name || "?" })));
+      const select = h("select", { "aria-label": t("slot.n", { n: k }), onchange: (e) => {
+        const v = e.target.value;
+        if (sec) { if (v === "__inherit") delete sec.slots[k]; else sec.slots[k] = v; }
+        else if (v) P.slots[k] = v; else delete P.slots[k];
+        touch(); drawSlots();
+      } }, opts);
+      select.value = value;
+      const m = effective(k);
+      return h("div", { class: "slot" + (m ? " set" : "") + (sec && own !== undefined ? " own" : "") },
+        h("span", { class: "slot-n" }, k), select);
+    }));
+  }
+
+  function forget(id) {
+    const clean = (x) => {
+      for (const k in x.slots || {}) if (x.slots[k] === id) delete x.slots[k];
+      if (x.buildup) x.buildup.lanes = (x.buildup.lanes || []).filter((l) => l.macro !== id);
+    };
+    clean(scope);
+    // a project macro: also where sections point at it (unless they have their own of that id)
+    if (!sec) P.songs.forEach((s) => s.sections.forEach((x) => { if (!(x.macros || []).some((m) => m.id === id)) clean(x); }));
+  }
+  function drawList() {
+    fill(listBox, scope.macros.length ? scope.macros.map((m, i) => {
+      m.targets = m.targets || [];
+      return h("section", { class: "plate macro" },
+        h("div", { class: "macro-head" },
+          h("input", { type: "text", class: "macro-name", value: m.name || "", placeholder: t("macro.name"), "aria-label": t("macro.name"),
+            oninput: (e) => { m.name = e.target.value; touch(); }, onchange: drawSlots }),
+          h("span", { class: "facts" }, (() => { const ks = Object.keys(scope.slots).filter((k) => scope.slots[k] === m.id); return ks.length ? t("macro.inslots", { slots: ks.join(", ") }) : ""; })()),
+          h("button", { class: "btn quiet small", onclick: () => { addCopies(scope.macros, [m]); scope.macros.at(-1).name = t("project.copyof", { name: m.name }); touch(); drawAll(); } }, t("project.duplicate")),
+          h("button", { class: "btn quiet small danger", onclick: () => {
+            if (!confirm(t("macro.delete.confirm", { name: m.name || "?" }))) return;
+            scope.macros.splice(i, 1); forget(m.id); touch(); drawAll();
+          } }, t("project.delete"))),
+        m.targets.length ? m.targets.map((tg, k) => h("div", { class: "lane" }, paramPicker(tg, drawList),
+          num127(tg, "min", t("macro.min"), 0), num127(tg, "max", t("macro.max"), 127),
+          h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { m.targets.splice(k, 1); touch(); drawList(); } }, "✕")))
+          : h("p", { class: "empty", style: "padding:4px 0" }, t("macro.notargets")),
+        h("button", { class: "btn small", type: "button", onclick: () => {
+          const last = m.targets.at(-1);
+          m.targets.push(last ? { ...last, min: 0, max: 127 } : { min: 0, max: 127 }); touch(); drawList();
+        } }, "+ " + t("macro.addtarget")));
+    }) : h("p", { class: "empty plate" }, t("macros.empty")));
+  }
+  function addMacro() {
+    const m = { id: uid(), name: t("macro.default", { n: scope.macros.length + 1 }), targets: [] };
+    scope.macros.push(m);
+    const k = freeSlot(); if (k) scope.slots[k] = m.id;
+    touch(); drawAll();
+  }
+  // several presets can be added one after the other: their macros add up
+  function addFrom(macros) {
+    const ids = addCopies(scope.macros, macros);
+    for (const m of macros) { const k = freeSlot(); if (!k) break; scope.slots[k] = ids[m.id]; }
+    touch(); drawAll();
+  }
+  function drawPresets() {
+    const names = Object.keys(presets).sort();
+    const pick = h("select", { "aria-label": t("preset.pick") }, names.map((n) => h("option", { value: n }, n + " (" + presets[n].length + ")")));
+    fill(presetBox,
+      names.length ? h("div", { class: "inline-form", style: "margin:0" }, pick,
+        h("button", { class: "btn", onclick: () => pick.value && addFrom(presets[pick.value]) }, t("preset.add")),
+        h("button", { class: "btn quiet small danger", onclick: async () => {
+          if (!pick.value || !confirm(t("preset.delete.confirm", { name: pick.value }))) return;
+          delete presets[pick.value]; if (await savePresets(presets)) drawPresets();
+        } }, t("project.delete"))) : h("p", { class: "hint", style: "margin:0" }, t("preset.none")),
+      h("div", { class: "inline-form", style: "margin:8px 0 0" },
+        h("button", { class: "btn small", disabled: !scope.macros.length, onclick: async () => {
+          const name = (prompt(t("preset.save.prompt"), sec ? sec.name : P.name) || "").trim();
+          if (!name) return;
+          if (presets[name] && !confirm(t("preset.overwrite", { name }))) return;
+          presets = await loadPresets();
+          presets[name] = JSON.parse(JSON.stringify(scope.macros));
+          if (await savePresets(presets)) drawPresets();
+        } }, t("preset.save"))),
+      h("p", { class: "hint", style: "margin:6px 0 0" }, t("preset.help")));
+  }
+  // take the macros of another section (and its own slots where this one has none)
+  function drawTake() {
+    if (!sec) return fill(takeBox);
+    const others = [];
+    P.songs.forEach((s) => s.sections.forEach((x) => {
+      if (x !== sec && ((x.macros || []).length || Object.keys(x.slots || {}).length)) others.push({ s, x });
+    }));
+    const pick = h("select", { "aria-label": t("take.pick") }, others.map(({ s, x }, k) => h("option", { value: k }, s.title + " · " + x.name)));
+    fill(takeBox, others.length ? h("div", { class: "inline-form", style: "margin:0" }, pick, h("button", { class: "btn", onclick: () => {
+      const { x } = others[+pick.value];
+      const ids = addCopies(sec.macros, x.macros || []);
+      for (const [k, v] of Object.entries(x.slots || {})) if (sec.slots[k] === undefined) sec.slots[k] = v in ids ? ids[v] : v;
+      touch(); drawAll();
+    } }, t("take.go"))) : h("p", { class: "hint", style: "margin:0" }, t("take.none")));
+  }
+  drawAll();
+  mount(
+    conflictBanner(),
+    h("h1", { class: "page-title" }, sec ? t("macros.section.title", { name: sec.name }) : t("macros.title")),
+    h("p", { class: "sub" }, t(sec ? "macros.section.intro" : "macros.intro")),
+    h("h2", { class: "group-title" }, t("slots.title")),
+    h("p", { class: "hint" }, t(sec ? "slots.section.help" : "slots.help")),
+    slotBox,
+    h("h2", { class: "group-title" }, sec ? t("macros.section.own") : t("macros.list")),
+    sec ? h("p", { class: "hint" }, t("macros.section.ownhelp"), " ", h("a", { href: link.macros(P.category, P.name) }, t("macros.project.link"))) : null,
+    listBox,
+    h("div", { class: "inline-form" }, h("button", { class: "btn primary", onclick: addMacro }, "+ " + t("macro.add"))),
+    sec ? [h("h2", { class: "group-title" }, t("take.title")), h("div", { class: "plate settings" }, takeBox)] : null,
+    h("h2", { class: "group-title" }, t("preset.title")),
+    h("div", { class: "plate settings" }, presetBox),
+  );
 }
 
 // ---------- view: category (the devices a category plays with) ----------
@@ -979,20 +1265,27 @@ async function editMachine(id, p) {
 // ---------- view: controllers ----------
 // Mappings live in settings.controls, keyed "port name|channel|cc" (or "|n<note>"),
 // the same keys the norns script writes when it learns a button (CONTROLS page).
+const SLOTS = 16;
 const ACTIONS = [
   { action: "section", dir: -1 }, { action: "section", dir: 1 },
   { action: "cut", group: "kick" }, { action: "cut", group: "bass" },
   { action: "cut", group: "drums" }, { action: "cut", group: "instrument" },
+  { action: "temp" },
+  ...Array.from({ length: SLOTS }, (_, k) => ({ action: "macro", slot: k + 1 })),
 ];
-const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : "cut." + a.group;
-const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir;
-// port: the name norns shows for the controller. map: one control per action, same order as ACTIONS.
-// Programmable controllers use the CCs norns sends in teach mode (channel 16, CC 102-107).
+const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action === "cut" ? "cut." + a.group : a.action;
+const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : t("action." + actionKey(a));
+const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot;
+// port: the name norns shows for the controller. map: one control per action, same order as
+// ACTIONS: a number (CC), "n<note>", or [channel, CC or note] when not on the preset's channel.
+// Programmable controllers use the CCs norns sends in teach mode (channel 16: CC 102-107
+// sections and cuts, 108 TEMP, 70-85 macro slots).
+const range = (a, n) => Array.from({ length: n }, (_, k) => a + k);
 const CONTROLLER_PRESETS = [
-  { id: "roto", port: "Roto-Control", ch: 16, map: [102, 103, 104, 105, 106, 107] },
-  { id: "e16", port: "E16", ch: 16, map: [102, 103, 104, 105, 106, 107] },
-  { id: "twister", port: "Midi Fighter Twister", ch: 2, map: [4, 5, 0, 1, 2, 3] },
-  { id: "lcxl", port: "Launch Control XL", ch: 9, map: [106, 107, "n73", "n74", "n75", "n76"] },
+  { id: "roto", port: "Roto-Control", ch: 16, map: [102, 103, 104, 105, 106, 107, 108, ...range(70, 16)] },
+  { id: "e16", port: "E16", ch: 16, map: [102, 103, 104, 105, 106, 107, 108, ...range(70, 16)] },
+  { id: "twister", port: "Midi Fighter Twister", ch: 2, map: [4, 5, 0, 1, 2, 3, 6, ...range(0, 16).map((n) => [1, n])] },
+  { id: "lcxl", port: "Launch Control XL", ch: 9, map: [106, 107, "n73", "n74", "n75", "n76", "n77", ...range(13, 8), ...range(29, 8)] },
 ];
 function parseControl(k) {
   const m = /^(.*)\|(\d+)\|(n?)(\d+)$/.exec(k);
@@ -1032,7 +1325,7 @@ async function viewControllers() {
         const c = r.c || { port: "", ch: 1, note: false, num: 0 };
         const set = (patch) => { r.c = { ...c, ...patch }; save(); };
         return h("div", { class: "control" },
-          h("strong", {}, t("action." + actionKey(r.a))),
+          h("strong", {}, actionLabel(r.a)),
           h("input", { type: "text", list: "cports", value: c.port, placeholder: t("controllers.unassigned"),
             onchange: (e) => { if (e.target.value.trim()) set({ port: e.target.value.trim() }); else { r.c = null; save(); draw(); } } }),
           h("input", { type: "number", min: 1, max: 16, value: c.ch, disabled: !r.c, onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
@@ -1052,8 +1345,8 @@ async function viewControllers() {
     // the port name as norns sees it, when a matching controller is plugged in
     const port = ports.find((n) => n.toLowerCase().includes(p.port.toLowerCase())) || p.port;
     rows.forEach((r, i) => {
-      const m = p.map[i];
-      r.c = { port, ch: p.ch, note: typeof m === "string", num: typeof m === "string" ? +m.slice(1) : m };
+      const [ch, m] = Array.isArray(p.map[i]) ? p.map[i] : [p.ch, p.map[i]];
+      r.c = m == null ? null : { port, ch, note: typeof m === "string", num: typeof m === "string" ? +m.slice(1) : m };
     });
     save(); draw();
   }

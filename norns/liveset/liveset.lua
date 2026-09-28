@@ -13,6 +13,9 @@
 -- selected action from a button,
 -- E3 send it to a controller
 -- that learns (its learn mode)
+-- macros page: E3 move the macro,
+-- K3 TEMP on / off
+-- sections: K2 stops a build-up
 --
 -- edit the set in a browser:
 -- http://norns.local:8080
@@ -20,9 +23,9 @@
 local Player = include("liveset/lib/player")
 local t = include("liveset/lib/i18n")
 
-local PAGES = { "projects", "songs", "sections", "transition", "mix", "controls" }
+local PAGES = { "projects", "songs", "sections", "transition", "mix", "macros", "controls" }
 local page = 1
-local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, controls = 1 }
+local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, macros = 1, controls = 1 }
 local projects = {}
 local beat_blink = false
 
@@ -62,6 +65,11 @@ local function list_for(p)
   if p == "mix" then return Player.MIX end
   if p == "transition" then return transition_targets() end
   if p == "controls" then return Player.ACTIONS end
+  if p == "macros" then
+    local slots = {}
+    for k = 1, Player.SLOTS do slots[k] = k end
+    return slots
+  end
   return {}
 end
 
@@ -82,6 +90,11 @@ end
 
 local function action_label(a)
   if a.action == "section" then return t(a.dir < 0 and "c_prev" or "c_next") end
+  if a.action == "temp" then return "TEMP" end
+  if a.action == "macro" then
+    local m = Player.slots[a.slot]
+    return t("c_macro") .. " " .. a.slot .. (m and (" " .. (m.name or "")) or "")
+  end
   return t("c_cut") .. " " .. t("mix_" .. a.group)
 end
 
@@ -98,6 +111,7 @@ local function header(left, right)
   screen.level(15)
   screen.move(0, 7)
   screen.text(left)
+  if Player.temp then right = "TEMP " .. (right or "") end   -- TEMP on, on every page
   if right then
     screen.move(128, 7)
     screen.text_right(right)
@@ -187,7 +201,13 @@ function redraw()
         screen.move(0, 46 + k * 8)
         screen.text(lines[k])
       end
-      if Player.armed then
+      local phase, n, of = Player.buildup_progress()
+      if phase then
+        -- build-up: bar of the ramp, or of the stop
+        screen.level(15)
+        screen.move(128, 63)
+        screen.text_right(t(phase == "stop" and "b_stop" or "b_ramp") .. " " .. n .. "/" .. of)
+      elseif Player.armed then
         screen.level(15)
         screen.move(128, 63)
         screen.text_right(t("armed"))
@@ -288,6 +308,20 @@ function redraw()
       screen.text_center(t("learn_hint") .. " " .. t("mix_" .. Player.learning.group))
     end
   end
+  if p == "macros" then
+    header(t("macros"), Player.temp and tostring(Player.temp.count) or "")
+    draw_list(list_for("macros"), sel.macros, function(k)
+      local m = Player.slots[k]
+      return k .. " " .. (m and (m.name or "?") or "-")
+    end, nil, 20, 5, function(k)
+      local m = Player.slots[k]
+      local v = m and Player.macro_value[m.id]
+      return v and tostring(v) or ""
+    end, function(k) return not Player.slots[k] end)
+    screen.level(3)
+    screen.move(0, 63)
+    screen.text(t(Player.temp and "temp_off" or "temp_on"))
+  end
   if p == "controls" then
     header(t("controls"), Player.learning and t("learn") or "")
     draw_list(Player.ACTIONS, sel.controls, action_label, function(i)
@@ -313,6 +347,8 @@ function enc(n, d)
     Player.transition_option(d)
   elseif n == 3 and PAGES[page] == "controls" then
     Player.teach(Player.ACTIONS[sel.controls])
+  elseif n == 3 and PAGES[page] == "macros" then
+    Player.nudge_slot(sel.macros, d)
   end
   redraw()
 end
@@ -344,6 +380,8 @@ function key(n, z)
     elseif p == "controls" then
       local a = Player.ACTIONS[sel.controls]
       Player.learning = (Player.learning ~= a) and a or nil
+    elseif p == "macros" then
+      Player.toggle_temp()
     end
   elseif n == 2 then
     if p == "transition" and Player.transition then
@@ -353,6 +391,8 @@ function key(n, z)
     elseif p == "mix" then
       if Player.learning then Player.learning = nil
       else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
+    elseif p == "sections" and Player.buildup then
+      Player.abort_buildup()
     elseif p == "sections" and Player.armed then
       Player.cancel()
     else
@@ -406,7 +446,12 @@ function init()
   midi.remove = reconnect
 
   clock.transport.start = function() Player.running = true redraw() end
-  clock.transport.stop = function() Player.running = false Player.cancel() redraw() end
+  -- a build-up's own stop keeps what it set up for the drop
+  clock.transport.stop = function()
+    Player.running = false
+    if not Player.hold then Player.abort_buildup() Player.cancel() end
+    redraw()
+  end
 
   -- reopen the last project
   local c, n = Player.last_project()

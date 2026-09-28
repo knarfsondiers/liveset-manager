@@ -315,3 +315,28 @@ fieldset.attention { border-color: var(--bass); box-shadow: 0 0 0 1px var(--bass
 .faceplate.preview { margin: 0; }
 .faceplate.preview .fkey { cursor: default; }
 .mini.idle { opacity: .45; }
+
+/* sections: move / duplicate / macros under the name */
+.section-tools { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -8px; }
+.section-tools a.btn { text-decoration: none; }
+.flag.buildup { color: var(--bass); }
+
+/* macros: 16 slots laid out as two rows of 8 knobs */
+.slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.slot { display: grid; gap: 4px; padding: 8px; border: 1px dashed var(--plate-edge); border-radius: 8px; opacity: .7; min-width: 0; }
+.slot.set { opacity: 1; border-style: solid; background: var(--plate); box-shadow: var(--shadow); }
+.slot.own { border-color: var(--ink); }
+.slot-n { font-weight: 700; font-size: 13px; color: var(--ink-soft); }
+.slot select { width: 100%; min-width: 0; font-size: 14px; }
+.macro { padding: 12px 14px; display: grid; gap: 8px; margin-bottom: 12px; }
+.macro > .btn { justify-self: start; }
+.macro-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.macro-name { font-size: 19px; font-weight: 600; flex: 1 1 200px; min-width: 0; }
+.lane { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lane select { max-width: 100%; }
+.mini-field { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-soft); }
+input.num { width: 64px; }
+@media (max-width: 720px) {
+  .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.lane + .lane { padding-top: 6px; border-top: 1px dashed var(--plate-edge); }

@@ -21,18 +21,35 @@ Player.running = false
 Player.MIX = { "kick", "bass", "drums", "instrument" }
 Player.cut = { kick = false, bass = false, drums = false, instrument = false }  -- group cuts
 Player.controls = {}     -- "port name|ch|cc" (or "|n<note>") -> { action = "cut", group = "kick" }
--- everything a controller button can be learned for
+-- everything a controller button (or knob, for macro slots) can be learned for
+Player.SLOTS = 16
 Player.ACTIONS = {
   { action = "section", dir = -1 }, { action = "section", dir = 1 },
   { action = "cut", group = "kick" }, { action = "cut", group = "bass" },
   { action = "cut", group = "drums" }, { action = "cut", group = "instrument" },
+  { action = "temp" },
 }
+for k = 1, Player.SLOTS do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "macro", slot = k } end
 Player.learning = nil    -- action waiting for a control to be moved
+Player.known = {}        -- "device|channel|cc" -> last value sent to or received from a device
+Player.slots = {}        -- slot -> macro, for the section playing (project slots, overridden by the section)
+Player.macro_value = {}  -- macro id -> last value (0-127)
+Player.temp = nil        -- TEMP on: { saved = { key -> value to come back to }, macros = {}, count }
+Player.buildup = nil     -- build-up running: { section, start, stop_at, phase = "ramp" | "stop", ... }
+Player.hold = false      -- true while a build-up holds the devices stopped
 Player.controllers = {}  -- connected controller ports: vport -> name
 Player.controller_midi = {} -- vport -> midi connection (to teach a controller)
-Player.TEACH_CH, Player.TEACH_CC = 16, 102   -- action i is taught as CC 101 + i on channel 16
+-- teach mode, channel 16: sections and cuts CC 102-107, TEMP 108, macro slots CC 70-85
+-- (CC 120-127 are channel mode messages: never used)
+Player.TEACH_CH, Player.TEACH_CC, Player.TEACH_MACRO_CC = 16, 102, 70
 Player.mute_quantize = 4   -- beats: mutes land on the next bar (1 = beat, 0 = at once)
 local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
+
+-- wait for a beat of the grid (a multiple of 4 when it is a bar), one tick early
+local function wait_until(beat)
+  while clock.get_beats() < beat - 0.75 do clock.sync(1 / 4) end
+  clock.sync(1, -LEAD)
+end
 Player.on_change = function() end
 Player.on_launch = function(i) end   -- the screen follows sections launched from a controller
 Player.on_transition_end = function(i) end   -- back to the sections, on the one we arrived at
@@ -108,6 +125,7 @@ function Player.use_category(category, force)
   for _, u in ipairs(want) do
     local d = {}
     for k, v in pairs(Player.library[u.id]) do d[k] = v end
+    d.id = u.id
     d.clock = u.clock or "none"
     Player.devices[u.id] = d
     Player.order[#Player.order + 1] = u.id
@@ -135,6 +153,7 @@ function Player.load_project(category, name)
   Player.project = json.read(DATA .. category .. "/" .. name .. ".json")
   Player.key = { category = category, name = name }
   Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
+  Player.resolve_slots()
   if Player.project then
     Player.load_devices_for(category)
     local f = io.open(DATA .. "last.txt", "w")
@@ -168,6 +187,7 @@ function Player.refresh()
     Player.song = nil
     for _, s in ipairs(p.songs) do if s.id == song_id then Player.song = s end end
   end
+  Player.resolve_slots()
   Player.on_change()
 end
 
@@ -177,8 +197,10 @@ function Player.quantize()
 end
 
 function Player.select_song(i)
+  Player.abort_buildup()
   Player.song = Player.project and Player.project.songs[i] or nil
   Player.current, Player.armed, Player.pending = nil, nil, {}
+  Player.resolve_slots()
 end
 
 -- ---------- MIDI ----------
@@ -228,6 +250,8 @@ function Player.connect()
         end
         if msg.type == "program_change" and d.pattern and msg.ch == d.pattern.channel then
           Player.on_echo(id, msg.val)
+        elseif msg.type == "cc" then
+          Player.on_device_cc(id, msg.ch, msg.cc, msg.val)   -- a knob turned on the device
         end
       end
     end
@@ -296,8 +320,12 @@ end
 
 -- ---------- applying a section ----------
 
+-- every value sent is remembered: TEMP brings a parameter back to it
 local function send_cc(d, channel, cc, value)
-  if d.midi and channel and cc then d.midi:cc(cc, value, channel) end
+  if d.midi and channel and cc then
+    d.midi:cc(cc, value, channel)
+    Player.known[d.id .. "|" .. channel .. "|" .. cc] = value
+  end
 end
 
 local function track_channel(d, track)
@@ -380,7 +408,7 @@ function Player.apply_device(id, st)
 end
 
 local function same_action(a, b)
-  return a.action == b.action and a.group == b.group and a.dir == b.dir
+  return a.action == b.action and a.group == b.group and a.dir == b.dir and a.slot == b.slot
 end
 
 -- light a controller's button to show a state (0 or 127) on the CC or note it sends:
@@ -444,11 +472,14 @@ end
 -- the other way round, for controllers that learn what they receive: send the
 -- action's own CC to every controller (put the controller in learn mode, select a
 -- button on it, then send) and map that CC to the action
+function Player.teach_cc(action)
+  if action.action == "macro" then return Player.TEACH_MACRO_CC + action.slot - 1 end
+  for i, a in ipairs(Player.ACTIONS) do if same_action(a, action) then return Player.TEACH_CC + i - 1 end end
+end
+
 function Player.teach(action)
-  local idx
-  for i, a in ipairs(Player.ACTIONS) do if same_action(a, action) then idx = i end end
-  if not idx then return end
-  local cc = Player.TEACH_CC + idx - 1
+  local cc = Player.teach_cc(action)
+  if not cc then return end
   for k, a in pairs(Player.controls) do if same_action(a, action) then Player.controls[k] = nil end end
   for i, m in pairs(Player.controller_midi) do
     m:cc(cc, 127, Player.TEACH_CH)
@@ -458,6 +489,7 @@ function Player.teach(action)
   Player.learning = nil
   Player.save_setting("controls", Player.controls)
   if action.action == "cut" then Player.feedback(action, Player.cut[action.group] and 0 or 127) end
+  if action.action == "temp" then Player.feedback(action, Player.temp and 127 or 0) end
   Player.on_change()
 end
 
@@ -488,6 +520,12 @@ function Player.on_control(port, ch, cc, val)
     a = Player.controls[key]
     if not a then return end
     Player.feedback_cuts()
+    Player.feedback_slots()
+  end
+  if a.action == "macro" then
+    local m = Player.slots[a.slot]
+    if m and not note then Player.set_macro(m, val) Player.on_change() end
+    return
   end
   if a.action == "cut" then
     -- CC: high = plays, low = cut, so a lit latching button means the group plays
@@ -499,17 +537,294 @@ function Player.on_control(port, ch, cc, val)
       local on = val < 64
       if on ~= Player.cut[a.group] then Player.set_cut(a.group, on) end
     end
-  elseif a.action == "section" then
+  elseif a.action == "section" or a.action == "temp" then
     -- a latching button sends high then low on alternate presses: both are presses;
     -- a momentary one sends low on release, right after its high: not a press
+    local press = a.action == "section" and function() Player.step_section(a.dir) end or Player.toggle_temp
     local now = util.time()
     if val > 0 then
       last_press[key] = now
-      Player.step_section(a.dir)
-    elseif now - (last_press[key] or 0) > 0.35 then
-      Player.step_section(a.dir)
+      press()
+    elseif not note and now - (last_press[key] or 0) > 0.35 then
+      press()
     end
   end
+end
+
+
+-- ---------- macros ----------
+-- A macro moves several parameters at once, each between its own min and max. Macros
+-- are defined for the project or for a section; 16 slots say which macro each knob
+-- of the controller moves. A section overrides the project's slots it sets ("" = the
+-- slot is empty in that section).
+
+local function param_cc(d, param)
+  local raw = tostring(param or ""):match("^cc(%d+)$")
+  if raw then return tonumber(raw) end
+  return d.params and d.params[param]
+end
+
+-- a macro by id: the section's own first, then the project's
+function Player.find_macro(song, i, id)
+  local sec = song and i and song.sections[i]
+  for _, m in ipairs(sec and sec.macros or {}) do if m.id == id then return m end end
+  for _, m in ipairs(Player.project and Player.project.macros or {}) do if m.id == id then return m end end
+end
+
+function Player.slots_of(song, i)
+  local P, out = Player.project, {}
+  local sec = song and i and song.sections[i]
+  for k = 1, Player.SLOTS do
+    local id = P and P.slots and P.slots[tostring(k)]
+    local o = sec and sec.slots and sec.slots[tostring(k)]
+    if o ~= nil then id = o end
+    out[k] = (id and id ~= "") and Player.find_macro(song, i, id) or nil
+  end
+  return out
+end
+
+-- motorised knobs and LED rings follow the macros of the section
+function Player.feedback_slots()
+  for k = 1, Player.SLOTS do
+    local m = Player.slots[k]
+    local v = m and Player.macro_value[m.id]
+    if v then Player.feedback({ action = "macro", slot = k }, v) end
+  end
+end
+
+function Player.resolve_slots()
+  Player.slots = Player.slots_of(Player.song, Player.current)
+  Player.feedback_slots()
+end
+
+local function remember(key, id, ch, cc, val)
+  local T = Player.temp
+  if T and not T.saved[key] then
+    T.saved[key] = { id = id, ch = ch, cc = cc, val = val }
+    T.count = T.count + 1
+  end
+end
+
+function Player.set_macro(m, v)
+  v = util.clamp(math.floor(v + 0.5), 0, 127)
+  local T = Player.temp
+  if T and T.macros[m.id] == nil then T.macros[m.id] = Player.macro_value[m.id] or false end
+  Player.macro_value[m.id] = v
+  for _, tg in ipairs(m.targets or {}) do
+    local d = Player.devices[tg.device]
+    local cc = d and param_cc(d, tg.param)
+    if cc and d.midi then
+      local ch = track_channel(d, tonumber(tg.track) or 1)
+      local key = d.id .. "|" .. ch .. "|" .. cc
+      remember(key, d.id, ch, cc, Player.known[key])
+      local lo, hi = tonumber(tg.min) or 0, tonumber(tg.max) or 127
+      send_cc(d, ch, cc, math.floor(lo + (hi - lo) * v / 127 + 0.5))
+    end
+  end
+end
+
+-- E3 on the MACROS page
+function Player.nudge_slot(k, delta)
+  local m = Player.slots[k]
+  if not m then return end
+  Player.set_macro(m, (Player.macro_value[m.id] or 64) + delta)
+  Player.feedback({ action = "macro", slot = k }, Player.macro_value[m.id])
+  Player.on_change()
+end
+
+-- ---------- TEMP ----------
+-- TEMP on: the first move of every parameter is caught, with the value it had just
+-- before. TEMP off: every parameter touched goes back to that value.
+-- The value before is known when norns sent it (section settings, macros, build-ups)
+-- or saw it move earlier. Otherwise the first value seen is already one turn step
+-- away: the step is guessed from the next value (same speed, other way round).
+
+function Player.on_device_cc(id, ch, cc, val)
+  local d = Player.devices[id]
+  if d.mute and d.mute.mode == "cc" and cc == d.mute.cc then return end   -- a mute is not a parameter
+  local key = id .. "|" .. ch .. "|" .. cc
+  local T = Player.temp
+  if T then
+    local s = T.saved[key]
+    if not s then
+      local before = Player.known[key]
+      remember(key, id, ch, cc, before or val)
+      if before == nil then T.saved[key].first = val end
+      Player.on_change()
+    elseif s.first and val ~= s.first then
+      s.val = util.clamp(s.first - (val - s.first), 0, 127)
+      s.first = nil
+    end
+  end
+  Player.known[key] = val
+end
+
+-- a device reloaded its kit: what was known of it no longer holds, and TEMP has
+-- nothing left to bring back on it
+function Player.forget(id)
+  local prefix = id .. "|"
+  for k in pairs(Player.known) do if k:sub(1, #prefix) == prefix then Player.known[k] = nil end end
+  local T = Player.temp
+  if T then
+    for k in pairs(T.saved) do if k:sub(1, #prefix) == prefix then T.saved[k] = nil T.count = T.count - 1 end end
+  end
+end
+
+function Player.toggle_temp()
+  local T = Player.temp
+  if not T then
+    Player.temp = { saved = {}, macros = {}, count = 0 }
+  else
+    Player.temp = nil
+    for _, s in pairs(T.saved) do
+      local d = Player.devices[s.id]
+      if d and s.val then send_cc(d, s.ch, s.cc, s.val) end
+    end
+    for id, v in pairs(T.macros) do Player.macro_value[id] = v or nil end
+    Player.feedback_slots()
+  end
+  Player.feedback({ action = "temp" }, Player.temp and 127 or 0)
+  Player.on_change()
+end
+
+-- ---------- build-ups ----------
+-- A build-up is a section that, once it plays, moves parameters (macros or single
+-- CCs) from one value to another over 4 to 32 bars, then drops into its target
+-- section. With a stop, the devices stop at the end of the ramp: norns counts the
+-- silence on its own clock (the clock master is stopped too), sets the drop while
+-- everything is silent, then starts the master again: the drop lands on its first step.
+
+local CURVES = {
+  linear = function(x) return x end,
+  ["in"] = function(x) return x * x end,             -- slow start, fast end
+  out = function(x) return 1 - (1 - x) * (1 - x) end,  -- fast start
+}
+
+local function lane_send(song, i, lane, v)
+  if lane.macro then
+    local m = Player.find_macro(song, i, lane.macro)
+    if m then
+      Player.set_macro(m, v)
+      for k, sm in pairs(Player.slots) do if sm == m then Player.feedback({ action = "macro", slot = k }, v) end end
+    end
+    return
+  end
+  local d = Player.devices[lane.device]
+  local cc = d and param_cc(d, lane.param)
+  if cc then send_cc(d, track_channel(d, tonumber(lane.track) or 1), cc, util.clamp(math.floor(v + 0.5), 0, 127)) end
+end
+
+local function master_device()
+  for _, id in ipairs(Player.order) do
+    local d = Player.devices[id]
+    if d.clock == "master" and d.midi then return d end
+  end
+end
+
+local function section_by_id(song, id)
+  for k, s in ipairs(song.sections) do if s.id == id then return k end end
+end
+
+function Player.start_buildup(i)
+  local song = Player.song
+  local b = song and song.sections[i].buildup
+  if not b then return end
+  if not Player.running then Player.log("build-up: devices stopped, nothing to ramp") return end
+  local bars = tonumber(b.bars) or 8
+  local start = math.floor(clock.get_beats() / 4 + 0.5) * 4   -- it landed on a bar
+  local B = { section = i, song = song, start = start, stop_at = start + bars * 4, bars = bars,
+              stop_bars = tonumber(b.stop) or 0, phase = "ramp" }
+  Player.buildup = B
+  local lanes = b.lanes or {}
+  local target = b.target and section_by_id(song, b.target)
+  local function reset()
+    if b.reset == false then return end
+    for _, lane in ipairs(lanes) do lane_send(song, i, lane, tonumber(lane.from) or 0) end
+  end
+
+  -- the ramp
+  clock.run(function()
+    local last = {}
+    while Player.buildup == B and B.phase == "ramp" do
+      -- reaches its end value on the last step, 1/8 beat before the drop
+      local x = util.clamp((clock.get_beats() - start) / (bars * 4 - 1 / 8), 0, 1)
+      for k, lane in ipairs(lanes) do
+        local from, to = tonumber(lane.from) or 0, tonumber(lane.to) or 127
+        local v = math.floor(from + (to - from) * (CURVES[lane.curve] or CURVES.linear)(x) + 0.5)
+        if v ~= last[k] then last[k] = v lane_send(song, i, lane, v) end
+      end
+      if x >= 1 then break end
+      clock.sync(1 / 8)
+    end
+  end)
+
+  -- the end: drop (its patterns are sent on the 2nd beat of the last bar, so a device
+  -- switching every bar switches on it), or stop, then drop after the silence
+  clock.run(function()
+    if B.stop_bars == 0 then
+      wait_until(B.stop_at - 3)
+      if Player.buildup ~= B then return end
+      if not target then
+        wait_until(B.stop_at)
+        if Player.buildup == B then Player.buildup = nil reset() Player.on_change() end
+        return
+      end
+      Player.launch(target, { buildup = true, at = B.stop_at, before = function()
+        if Player.buildup == B then Player.buildup = nil end
+        reset()
+      end })
+      return
+    end
+    wait_until(B.stop_at)
+    if Player.buildup ~= B then return end
+    local spb = clock.get_beat_sec()             -- the tempo, before the clock stops
+    local m = master_device()
+    B.phase, B.pause, B.paused_at = "stop", B.stop_bars * 4 * spb, util.time()
+    Player.hold, Player.running = true, false
+    if m then m.midi:stop() end
+    Player.on_change()
+    -- during the silence: settle the drop (stopped devices switch at once)
+    clock.sleep(0.05)
+    reset()
+    if target then Player.launch(target, { buildup = true }) end
+    -- norns's own clock counts the silence (the MIDI clock is stopped)
+    while Player.buildup == B and util.time() - B.paused_at < B.pause + LEAD * spb do
+      clock.sleep(0.05)
+      Player.on_change()
+    end
+    if Player.buildup == B then Player.resume() end
+  end)
+  Player.on_change()
+end
+
+-- start the devices again after a build-up's stop
+function Player.resume()
+  local B = Player.buildup
+  Player.buildup, Player.hold = nil, false
+  if B and B.phase == "stop" then
+    local m = master_device()
+    if m then m.midi:start() end
+  end
+  Player.on_change()
+end
+
+-- K2, another section, another song: the build-up stops where it is (after a stop,
+-- the devices start again at once)
+function Player.abort_buildup()
+  local B = Player.buildup
+  if not B then return end
+  if B.phase == "stop" then Player.resume() else Player.buildup = nil end
+  Player.on_change()
+end
+
+-- bars done, bars in all (ramp or stop), for the screen
+function Player.buildup_progress()
+  local B = Player.buildup
+  if not B then return end
+  if B.phase == "stop" then
+    return "stop", math.min(B.stop_bars, math.floor((util.time() - B.paused_at) / B.pause * B.stop_bars) + 1), B.stop_bars
+  end
+  return "ramp", util.clamp(math.floor((clock.get_beats() - B.start) / 4) + 1, 1, B.bars), B.bars
 end
 
 -- ---------- cues: send a set of device states so they land on the switch ----------
@@ -531,10 +846,16 @@ local function clear_cuts()
 end
 
 -- states: device id -> state. done: called once everything has landed.
+-- opts.at: the beat the mutes land on (instead of the quantize grid); opts.before:
+-- called right before they are sent.
 -- A new section or song brings every group cut back in (the cuts are a live gesture).
-function Player.play(states, done)
+function Player.play(states, done, opts)
+  opts = opts or {}
   clear_cuts()
-  local cue = { states = states, done = done, applied = {} }
+  -- before: once, whichever lands first (the grid, or a device switching earlier)
+  local before = opts.before
+  local cue = { states = states, done = done, applied = {},
+                before = function() if before then local f = before before = nil f() end end }
   Player.cue, Player.pending = cue, {}
   local q = Player.quantize()
 
@@ -561,6 +882,7 @@ function Player.play(states, done)
     -- stopped: devices switch at once; let them reload their kit before the CCs
     clock.run(function()
       clock.sleep(0.15)
+      cue.before()
       for id, st in pairs(states) do Player.apply_device(id, st) end
       land(cue)
     end)
@@ -571,8 +893,9 @@ function Player.play(states, done)
   -- mute survives its pattern switch; parameters wait for the switch only where the
   -- pattern changes (kit reload) — those devices get everything again on their echo.
   clock.run(function()
-    if q > 0 then clock.sync(q, -LEAD) end
+    if opts.at then wait_until(opts.at) elseif q > 0 then clock.sync(q, -LEAD) end
     if Player.cue ~= cue then return end
+    cue.before()
     for id, st in pairs(states) do
       Player.apply_mutes(id, st)
       if not Player.pending[id] then Player.apply_params(id, st) end
@@ -586,6 +909,7 @@ function Player.play(states, done)
     clock.sleep(clock.get_beat_sec() * ECHO_TIMEOUT_BEATS)
     if Player.cue == cue and next(Player.pending) then
       Player.log("no pattern echo, applying anyway")
+      cue.before()
       for id, st in pairs(states) do Player.apply_device(id, st) end
       land(cue)
     end
@@ -596,6 +920,7 @@ end
 function Player.on_echo(id, pc)
   local d = Player.devices[id]
   Player.pattern_now[id] = pc_to_pattern(d, pc)
+  if d.pattern.reloads_on_switch then Player.forget(id) end   -- its kit comes back as saved
   local cue = Player.cue
   if not (cue and Player.pending[id]) then Player.on_change() return end
   local st = cue.states[id]
@@ -603,6 +928,7 @@ function Player.on_echo(id, pc)
   clock.run(function()
     clock.sync(1, -LEAD)
     if Player.cue ~= cue then return end
+    cue.before()
     Player.apply_mutes(id, st)
     -- parameters after the switch, once the device has reloaded its kit
     clock.sleep(clock.get_beat_sec() * LEAD * 3)
@@ -626,16 +952,25 @@ end
 
 -- ---------- sections ----------
 
-function Player.launch(i)
+-- opts.buildup: launched by a build-up (its drop), which it must not cancel;
+-- opts.at, opts.before: see Player.play
+function Player.launch(i, opts)
+  opts = opts or {}
   Player.load_settings()          -- picks up changes made in the web editor
   Player.refresh()
   local song = Player.song
   if not song or not song.sections[i] then return end
+  if not opts.buildup then Player.abort_buildup() end
   Player.transition = nil
   local states = {}
   for _, id in ipairs(song_devices(song)) do states[id] = Player.section_state(song, i, id) end
   Player.armed = i
-  Player.play(states, function() Player.current, Player.armed = i, nil end)
+  Player.play(states, function()
+    Player.current, Player.armed = i, nil
+    Player.resolve_slots()
+    local b = song.sections[i].buildup
+    if b and b.bars and not opts.buildup then Player.start_buildup(i) end
+  end, opts)
 end
 
 -- ---------- transitions ----------
@@ -888,6 +1223,7 @@ function Player.next_move()
   Player.play(opt.steps[tr.step].states, function()
     if last then
       Player.song, Player.current, Player.transition = tr.to, tr.entry, nil
+      Player.resolve_slots()
       Player.on_transition_end(tr.entry)
     end
   end)
