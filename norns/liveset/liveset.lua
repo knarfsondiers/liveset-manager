@@ -19,9 +19,12 @@
 --
 -- edit the set in a browser:
 -- http://norns.local:8080
+-- (up while the script runs;
+-- PARAMS: web editor always)
 
 local Player = include("liveset/lib/player")
 local t = include("liveset/lib/i18n")
+local Web = include("liveset/lib/web")
 
 local PAGES = { "projects", "songs", "sections", "transition", "mix", "macros", "controls" }
 local page = 1
@@ -431,6 +434,12 @@ function init()
     Player.save_setting("mute_quantize", QUANT[k])
   end)
   params:set_save("liveset_mute_quantize", false)   -- settings.json is the source of truth
+  -- the web editor: up while the script runs, or always (started at boot by the mod)
+  local WEB = { "script", "always" }
+  params:add_option("liveset_web_editor", t("p_web"), { t("web_script"), t("web_always") }, Web.mode() == "always" and 2 or 1)
+  params:set_action("liveset_web_editor", function(k) Player.save_setting("web_editor", WEB[k]) end)
+  params:set_save("liveset_web_editor", false)
+  Web.start()
   Player.connect()
   projects = Player.list_projects()
 
@@ -488,6 +497,7 @@ function init()
 end
 
 function cleanup()
+  if Web.mode() ~= "always" then Web.stop() end
   midi.add = function() end
   midi.remove = function() end
   clock.transport.start = nil

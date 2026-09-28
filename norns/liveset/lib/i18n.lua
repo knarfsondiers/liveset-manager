@@ -20,6 +20,7 @@ local STRINGS = {
     mix_kick = "kick", mix_bass = "bass", mix_drums = "drums", mix_instrument = "instr",
     macros = "MACROS", c_macro = "macro", temp_on = "K3 TEMP on", temp_off = "K3 TEMP off: back",
     b_ramp = "build", b_stop = "stop",
+    p_web = "web editor", web_script = "with the script", web_always = "always",
     p_quantize = "mutes land", q0 = "at once", q1 = "next beat", q4 = "next bar", q8 = "every 2 bars", q16 = "every 4 bars",
   },
   fr = {
@@ -38,6 +39,7 @@ local STRINGS = {
     mix_kick = "kick", mix_bass = "basse", mix_drums = "drums", mix_instrument = "instru",
     macros = "MACROS", c_macro = "macro", temp_on = "K3 TEMP on", temp_off = "K3 TEMP off : retour",
     b_ramp = "montee", b_stop = "stop",
+    p_web = "editeur web", web_script = "avec le script", web_always = "toujours",
     p_quantize = "mutes", q0 = "tout de suite", q1 = "temps suivant", q4 = "mesure suiv.", q8 = "toutes 2 mes.", q16 = "toutes 4 mes.",
   },
 }

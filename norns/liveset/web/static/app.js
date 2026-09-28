@@ -1471,6 +1471,10 @@ async function viewSettings() {
         h("select", { onchange: (e) => save({ mute_quantize: +e.target.value }) },
           QUANTIZE.map((b) => h("option", { value: b, selected: b === q0 }, t("settings.quantize." + b))))),
       h("p", { class: "hint", style: "margin:0" }, t("settings.quantize.help")),
+      h("label", { class: "field" }, h("span", {}, t("settings.web")),
+        h("select", { onchange: (e) => save({ web_editor: e.target.value }) },
+          ["script", "always"].map((m) => h("option", { value: m, selected: m === (cur.web_editor || "script") }, t("settings.web." + m))))),
+      h("p", { class: "hint", style: "margin:0" }, t("settings.web.help")),
     ),
   );
 }
