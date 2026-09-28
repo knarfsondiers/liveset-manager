@@ -28,6 +28,7 @@ local page = 1
 local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, macros = 1, controls = 1 }
 local projects = {}
 local beat_blink = false
+local screen_dirty = false
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
@@ -404,7 +405,10 @@ end
 
 function init()
   Player.log = function(msg) print("liveset: " .. msg) end
-  Player.on_change = function() redraw() end
+  -- the player asks, the screen draws at most 15 times a second: a macro knob turned
+  -- fast sends 50-100 CCs a second, one full redraw each would eat the CPU the clock
+  -- relay needs (keys and encoders still redraw at once)
+  Player.on_change = function() screen_dirty = true end
   Player.on_launch = function(i) sel.sections = i end
   Player.on_transition_end = function(i)
     for k, song in ipairs(Player.project and Player.project.songs or {}) do
@@ -467,7 +471,17 @@ function init()
     while true do
       clock.sync(1)
       beat_blink = not beat_blink
-      redraw()
+      screen_dirty = true
+    end
+  end)
+  -- seconds, not beats: keeps drawing while the MIDI clock is stopped (build-up stop)
+  clock.run(function()
+    while true do
+      clock.sleep(1 / 15)
+      if screen_dirty then
+        screen_dirty = false
+        redraw()
+      end
     end
   end)
   redraw()
