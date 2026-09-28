@@ -5,8 +5,8 @@ local json = include("liveset_manager/lib/json")
 
 local STRINGS = {
   en = {
-    projects = "PROJECTS", songs = "SONGS", sections = "SECTIONS",
-    no_projects = "no project yet", open_editor = "edit at norns.local:8080",
+    projects = "LIVESETS", songs = "SONGS", sections = "SECTIONS",
+    no_projects = "no Liveset yet", open_editor = "edit at norns.local:8080",
     no_songs = "no song in project", no_sections = "no section",
     armed = "waiting", stopped = "stopped", load = "K3 load", launch = "K3 launch",
     mix = "MIX", learn = "learning", learn_hint = "press a button for", cut = "cut",
@@ -24,18 +24,18 @@ local STRINGS = {
     p_quantize = "mutes land", q0 = "at once", q1 = "next beat", q4 = "next bar", q8 = "every 2 bars", q16 = "every 4 bars",
   },
   fr = {
-    projects = "PROJETS", songs = "MORCEAUX", sections = "SECTIONS",
-    no_projects = "aucun projet", open_editor = "editer: norns.local:8080",
+    projects = "LIVESETS", songs = "MORCEAUX", sections = "SECTIONS",
+    no_projects = "aucun Liveset", open_editor = "editer: norns.local:8080",
     no_songs = "aucun morceau", no_sections = "aucune section",
     armed = "en attente", stopped = "arret", load = "K3 charger", launch = "K3 lancer",
-    mix = "MIX", learn = "apprentissage", learn_hint = "appuie un bouton :", cut = "coupe",
+    mix = "MIX", learn = "apprentissage", learn_hint = "appuyez un bouton :", cut = "coupe",
     transition = "TRANSITION", no_targets = "aucun autre morceau", tonal = "tonale", rhythmic = "rythmique",
     next_step = "K3 etape suivante", abort = "K2 annuler", choose = "K3 choisir",
     harmonic = "harmonique", p_harmonic = "transition harmonique", p_rhythmic = "transition rythmique",
     s_cut = "tonales off :", l_rhythm = "beat", l_bass = "basse", l_instrument = "instrus",
     s_extras = "le reste de", s_end = "arret de",
     controls = "CONTROLES", c_prev = "section precedente", c_next = "section suiv. / etape", c_cut = "coupe",
-    learn_k3 = "K3 apprendre  E3 envoyer", learn_press = "appuie un bouton  K2 annuler",
+    learn_k3 = "K3 apprendre  E3 envoyer", learn_press = "appuyez...  K2 annuler",
     mix_kick = "kick", mix_bass = "basse", mix_drums = "drums", mix_instrument = "instru",
     macros = "MACROS", c_macro = "macro", temp_on = "K3 TEMP on", temp_off = "K3 TEMP off : retour",
     b_ramp = "montee", b_stop = "stop", k3_force = "K3 forcer",

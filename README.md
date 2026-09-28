@@ -6,10 +6,10 @@ Plan your set in a web editor served by norns — songs, sections, which pattern
 
 Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. Profiles for the Elektron Digitakt II and Digitone ship as examples; the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
-- **Devices** — the library of profiles, shared by every project.
-- **Category** — a rig: which devices it uses, in which order, and which one is the clock master. A category never set up uses the whole library.
-- **Project** — one live set, in a category: songs, their tracks (device + track number) and sections.
-- **Macros** — one knob moves several parameters, each between its own min and max; defined for the project or a section, placed in 16 slots (sections override the project's), presets shared by every project and added together.
+- **Devices** — the library of profiles, shared by every Liveset.
+- **Liveset machines** — a rig: which devices it uses, in which order, and which one is the clock master. A rig never set up uses the whole library.
+- **Liveset** — one live set, on its machines: songs, their tracks (device + track number) and sections that say which tracks are active.
+- **Macros** — one knob moves several parameters, each between its own min and max; defined for the Liveset or a section, placed in 16 slots (sections override the Liveset's), presets shared by every Liveset and added together.
 - **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
 - **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.
 - **Controllers** — the buttons that launch sections and cut mix groups, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
@@ -30,7 +30,7 @@ norns/liveset_manager/  → install as dust/code/liveset_manager/
 norns/liveset-lot0/     MIDI test script used to validate device behaviour
 ```
 
-Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, `settings.json` with the controller mappings, one JSON file per project), so norns updates leave it in place.
+Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, `settings.json` with the controller mappings, one JSON file per Liveset), so norns updates leave it in place.
 
 ## Install
 
