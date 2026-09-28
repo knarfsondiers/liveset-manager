@@ -23,8 +23,10 @@ function Web.start()
   os.execute("nohup python3 '" .. SERVER .. "' >> '" .. data .. "web.log' 2>&1 &")
 end
 
+-- "[s]erver.py" matches the server but not the shell running this pkill, whose own
+-- command line holds the pattern
 function Web.stop()
-  os.execute("pkill -f '" .. SERVER .. "'")
+  os.execute("pkill -f 'python3 " .. here .. "web/[s]erver.py'")
 end
 
 return Web
