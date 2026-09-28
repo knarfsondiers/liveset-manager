@@ -7,7 +7,8 @@ local json = include("liveset_manager/lib/json")
 local Player = {}
 
 local DATA = _path.data .. "liveset/"
-local ECHO_TIMEOUT_BEATS = 128   -- give up waiting for an echo after this
+local ECHO_TIMEOUT_BEATS = 16    -- give up waiting for an echo after 4 bars
+Player.no_echo = {}              -- device id -> true: it did not echo last time, do not wait for it
 
 Player.devices = {}      -- id -> profile (+ .midi, .port)
 Player.order = {}
@@ -880,7 +881,7 @@ function Player.play(states, done, opts)
       local pc = pattern_to_pc(d, want)
       if pc then
         d.midi:program_change(pc, d.pattern.channel)
-        if Player.running and d.pattern.switch == "echo" then
+        if Player.running and d.pattern.switch == "echo" and not Player.no_echo[id] then
           Player.pending[id] = true
           waiting = true
         else
@@ -917,22 +918,37 @@ function Player.play(states, done, opts)
   end)
   if not waiting then return end
 
-  -- safety net: never wait forever for an echo
+  -- safety net: never wait long for an echo; a device that stays silent is not
+  -- waited for again (until it echoes once more)
   clock.run(function()
     clock.sleep(clock.get_beat_sec() * ECHO_TIMEOUT_BEATS)
     if Player.cue == cue and next(Player.pending) then
-      Player.log("no pattern echo, applying anyway")
-      cue.before()
-      for id, st in pairs(states) do Player.apply_device(id, st) end
-      land(cue)
+      for id in pairs(Player.pending) do
+        Player.no_echo[id] = true
+        Player.log("no pattern echo from " .. id .. ": applying, and not waiting for it any more")
+      end
+      Player.force()
     end
   end)
+end
+
+-- apply now what is waiting for a pattern echo (K3 or "next" while waiting)
+function Player.force()
+  local cue = Player.cue
+  if not cue then return end
+  cue.before()
+  for id, st in pairs(cue.states) do
+    if Player.pending[id] then Player.pattern_now[id] = st.pattern end
+    Player.apply_device(id, st)
+  end
+  land(cue)
 end
 
 -- a device announced its switch: apply on the next beat (the switch itself)
 function Player.on_echo(id, pc)
   local d = Player.devices[id]
   Player.pattern_now[id] = pc_to_pattern(d, pc)
+  Player.no_echo[id] = nil
   if d.pattern.reloads_on_switch then Player.forget(id) end   -- its kit comes back as saved
   local cue = Player.cue
   if not (cue and Player.pending[id]) then Player.on_change() return end
@@ -1257,7 +1273,8 @@ end
 function Player.next_move()
   Player.load_settings()
   local tr = Player.transition
-  if not tr or Player.cue then return end
+  if not tr then return end
+  if Player.cue then Player.force() return end   -- still waiting: this press forces it
   local opt = tr.options[tr.option]
   if tr.step >= #opt.steps then return end
   tr.step = tr.step + 1

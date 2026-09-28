@@ -116,7 +116,8 @@ local function waiting_label()
   local ids = {}
   for id in pairs(Player.pending or {}) do ids[#ids + 1] = id end
   table.sort(ids)
-  return t("armed") .. (#ids > 0 and (" " .. table.concat(ids, " ")) or "")
+  if #ids == 0 then return t("armed") end
+  return t("armed") .. " " .. table.concat(ids, " ") .. " " .. t("k3_force")
 end
 
 local function header(left, right)
@@ -381,6 +382,8 @@ function key(n, z)
     elseif p == "songs" and #list_for("songs") > 0 then
       Player.select_song(sel.songs)
       sel.sections, page = 1, 3
+    elseif p == "sections" and Player.cue and next(Player.pending) then
+      Player.force()                               -- waiting for a device: apply now
     elseif p == "sections" and #list_for("sections") > 0 then
       Player.launch(sel.sections)
     elseif p == "transition" then
