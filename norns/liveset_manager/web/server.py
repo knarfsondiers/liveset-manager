@@ -28,6 +28,9 @@ PORT = int(os.environ.get("LIVESET_PORT", "8080"))
 KEEP_BACKUPS = 50  # per project
 
 lock = Lock()
+# the desktop app plugs its engine here (Live page); on norns there is none: the
+# script plays the set and shows it on the norns screen
+LIVE = None
 VALID_NAME = re.compile(r"^[^/\\\x00]{1,80}$")
 VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,8}$")
 CLOCKS = ("master", "follower", "none")
@@ -146,7 +149,10 @@ def device_usage():
 
 
 def midi_ports():
-    """Names of the USB MIDI devices plugged into norns (ALSA card names)."""
+    """Names of the USB MIDI devices plugged into norns (ALSA card names), or the
+    ports the desktop engine sees."""
+    if LIVE is not None:
+        return LIVE.port_names()
     try:
         with open("/proc/asound/cards", encoding="utf-8") as f:
             names = re.findall(r"^\s*\d+ \[[^\]]*\]: .*? - (.+)$", f.read(), re.M)
@@ -280,6 +286,18 @@ class Handler(SimpleHTTPRequestHandler):
         with lock:
             backup_file(path, "macros")
             write_json(path, data)
+        return 200, {"ok": True}
+
+    def get_live(self, q):
+        if LIVE is None:
+            raise ApiError(404, "no_live")
+        return 200, LIVE.snapshot()
+
+    def post_live(self, q):
+        if LIVE is None:
+            raise ApiError(404, "no_live")
+        d = self.body()
+        LIVE.post(d["action"], d.get("args") or [])
         return 200, {"ok": True}
 
     def get_settings(self, q):

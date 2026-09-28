@@ -1,0 +1,263 @@
+"""Liveset Manager desktop engine: runs norns/liveset_manager/lib/player.lua (the file
+norns runs) on a computer, with the norns API it needs provided by norns_shim.lua.
+
+Python side: MIDI ports (python-rtmidi: CoreMIDI, Windows MIDI, ALSA/JACK), the MIDI
+clock followed on the clock master and relayed to the followers straight from the MIDI
+thread, and a ~1 ms loop that resumes the player's clock tasks. Lua runs on the engine
+thread only; the web server talks to it through a queue and a state snapshot.
+"""
+import collections
+import os
+import queue
+import statistics
+import threading
+import time
+
+import rtmidi
+from lupa.lua53 import LuaRuntime, lua_type   # Lua 5.3, as on norns
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REALTIME = {0xF8, 0xFA, 0xFB, 0xFC}
+
+
+class Engine:
+    def __init__(self, code_dir, data_root):
+        self.code_dir = os.path.join(os.path.abspath(code_dir), "")
+        self.data_root = os.path.join(os.path.abspath(data_root), "")
+        self.t0 = time.perf_counter()
+        self.events = queue.Queue()      # from the MIDI threads: (port, bytes) or ("transport", kind)
+        self.actions = queue.Queue()     # from the web server: (name, args)
+        self.snap, self.snap_lock = {}, threading.Lock()
+        self.send_lock = threading.Lock()
+        # ports: 16 slots as on norns, a name keeps its slot while it is plugged
+        self.slots = [None] * 16
+        self.ins, self.outs = {}, {}     # slot -> MidiIn / MidiOut
+        # MIDI clock followed on the master
+        self.clock_port, self.internal = None, True
+        self.followers = []
+        self.ticks, self.running, self.last_tick = 0, False, None
+        self.tick_dt = 60 / 120 / 24     # smoothed interval between clock ticks
+        self.internal_t0, self.internal_bpm = self.t0, 120.0
+        # clock report
+        self.intervals = collections.deque(maxlen=24 * 16)   # the last 4 bars of ticks
+        self.relay_cost = collections.deque(maxlen=24 * 16)
+        self.lateness = collections.deque(maxlen=512)
+        self.lua = None
+
+    # ---------- host API for norns_shim.lua ----------
+    def now(self):
+        return time.perf_counter() - self.t0
+
+    def beats(self):
+        if self.internal:
+            return (time.perf_counter() - self.internal_t0) * self.internal_bpm / 60
+        if not self.running or self.last_tick is None:
+            return max(self.ticks, 0) / 24
+        frac = min((time.perf_counter() - self.last_tick) / self.tick_dt, 0.999)
+        return max(self.ticks + frac, 0) / 24
+
+    def beat_sec(self):
+        return 60 / self.internal_bpm if self.internal else self.tick_dt * 24
+
+    def is_running(self):
+        return True if self.internal else self.running
+
+    def late(self, beats):
+        self.lateness.append(beats * self.beat_sec())
+
+    def send(self, slot, *data):
+        out = self.outs.get(int(slot))
+        if out is None:
+            return
+        msg = [int(b) for b in data if b is not None]
+        with self.send_lock:
+            out.send_message(msg)
+
+    def scandir(self, path):
+        try:
+            names = sorted(os.listdir(path))
+        except OSError:
+            return ""
+        return "\n".join(n + "/" if os.path.isdir(os.path.join(path, n)) else n for n in names)
+
+    def set_clock_port(self, slot):
+        self.clock_port = int(slot) if 1 <= int(slot) <= 16 else None
+        self.internal = self.clock_port is None
+
+    def set_clock_source(self, v):
+        if int(v) == 1:
+            self.internal = True
+
+    def on_relay(self, master, followers):
+        self.followers = [int(x) for x in str(followers).split(",") if x]
+
+    # ---------- MIDI ports ----------
+    def _names(self):
+        try:
+            ins, outs = rtmidi.MidiIn().get_ports(), rtmidi.MidiOut().get_ports()
+        except rtmidi.SystemError:
+            return [], [], []
+        return sorted(set(ins) | set(outs)), ins, outs
+
+    def refresh_ports(self):
+        names, ins, outs = self._names()
+        changed = False
+        for i, n in enumerate(self.slots):            # unplugged: free the slot
+            if n is not None and n not in names:
+                self._close(i + 1)
+                self.slots[i] = None
+                changed = True
+        for n in names:                                # plugged: first free slot
+            if n not in self.slots and None in self.slots:
+                slot = self.slots.index(None) + 1
+                self.slots[slot - 1] = n
+                self._open(slot, n, ins, outs)
+                changed = True
+        return changed
+
+    def _open(self, slot, name, ins, outs):
+        if name in outs:
+            o = rtmidi.MidiOut()
+            o.open_port(outs.index(name))
+            self.outs[slot] = o
+        if name in ins:
+            i = rtmidi.MidiIn()
+            i.ignore_types(sysex=True, timing=False, active_sense=True)
+            i.set_callback(self._on_midi, slot)
+            i.open_port(ins.index(name))
+            self.ins[slot] = i
+
+    def _close(self, slot):
+        for d in (self.ins, self.outs):
+            p = d.pop(slot, None)
+            if p is not None:
+                p.close_port()
+
+    # MIDI thread: the clock is followed and relayed here, everything else queued
+    def _on_midi(self, event, slot):
+        msg, _ = event
+        if not msg:
+            return
+        b = msg[0]
+        if b in REALTIME and slot == self.clock_port:
+            t = time.perf_counter()
+            if b == 0xF8:
+                if self.last_tick is not None and self.running:
+                    dt = t - self.last_tick
+                    if 0 < dt < 0.1:
+                        self.intervals.append(dt)
+                        self.tick_dt += (dt - self.tick_dt) * 0.08
+                self.ticks += 1
+                self.last_tick = t
+            elif b == 0xFA:
+                self.ticks, self.running, self.last_tick = -1, True, None
+                self.events.put(("transport", "start"))
+            elif b == 0xFB:
+                self.running = True
+                self.events.put(("transport", "continue"))
+            elif b == 0xFC:
+                self.running = False
+                self.events.put(("transport", "stop"))
+            with self.send_lock:
+                for f in self.followers:
+                    o = self.outs.get(f)
+                    if o is not None:
+                        o.send_message(msg)
+            if b == 0xF8:
+                self.relay_cost.append(time.perf_counter() - t)
+            return
+        if b in REALTIME:
+            return
+        self.events.put((slot, list(msg)))
+
+    # ---------- the engine thread ----------
+    def start(self):
+        threading.Thread(target=self._run, name="liveset-engine", daemon=True).start()
+
+    def post(self, name, args):
+        self.actions.put((name, list(args or [])))
+
+    def snapshot(self):
+        with self.snap_lock:
+            return dict(self.snap)
+
+    def port_lines(self):
+        return "\n".join(n or "" for n in self.slots)
+
+    def port_names(self):
+        return [n for n in self.slots if n]
+
+    def _run(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        host = HostTable(self)
+        shim = self.lua.execute(open(os.path.join(HERE, "norns_shim.lua"), encoding="utf-8").read(), host)
+        self.refresh_ports()
+        shim.ports(self.port_lines())
+        live = self.lua.execute('return dofile(...)', os.path.join(HERE, "live.lua"))
+        live.init(shim)
+        last_ports, last_snap = time.perf_counter(), 0
+        while True:
+            try:
+                while True:
+                    ev = self.events.get_nowait()
+                    if ev[0] == "transport":
+                        shim.transport(ev[1])
+                    else:
+                        shim.on_midi(ev[0], *(ev[1] + [None, None, None])[:3])
+            except queue.Empty:
+                pass
+            try:
+                while True:
+                    name, args = self.actions.get_nowait()
+                    live.act(name, *args)
+            except queue.Empty:
+                pass
+            shim.tick()
+            now = time.perf_counter()
+            if now - last_ports > 2:
+                last_ports = now
+                if self.refresh_ports():
+                    shim.ports(self.port_lines())
+                    self.lua.globals().midi.add()
+            if now - last_snap > 0.05:
+                last_snap = now
+                st = to_py(live.state())
+                st["clock"] = self.clock_report()
+                st["ports"] = self.port_names()
+                with self.snap_lock:
+                    self.snap = st
+            time.sleep(0.001)
+
+    def clock_report(self):
+        iv, lt, rc = list(self.intervals), list(self.lateness), list(self.relay_cost)
+        return {
+            "source": "internal" if self.internal else (self.slots[self.clock_port - 1] if self.clock_port else None),
+            "bpm": round(60 / self.beat_sec(), 1),
+            "tick_jitter_ms": round(statistics.pstdev(iv) * 1000, 3) if len(iv) > 2 else None,
+            "relay_ms": round(max(rc) * 1000, 3) if rc else None,
+            "late_ms_avg": round(statistics.mean(lt) * 1000, 2) if lt else None,
+            "late_ms_max": round(max(lt) * 1000, 2) if lt else None,
+        }
+
+
+class HostTable:
+    """What norns_shim.lua calls as host.xxx()."""
+    def __init__(self, e):
+        self.code_dir, self.data_dir = e.code_dir, e.data_root
+        self.now, self.beats, self.beat_sec, self.running = e.now, e.beats, e.beat_sec, e.is_running
+        self.late, self.send, self.scandir = e.late, e.send, e.scandir
+        self.set_clock_port, self.set_clock_source = e.set_clock_port, e.set_clock_source
+        self.on_relay = e.on_relay
+
+
+def to_py(v):
+    """Lua table -> dict / list (1..n keys) for JSON."""
+    if lua_type(v) == "table":
+        items = list(v.items())
+        keys = [k for k, _ in items]
+        if not keys:
+            return []
+        if all(isinstance(k, int) for k in keys) and sorted(keys) == list(range(1, len(keys) + 1)):
+            return [to_py(x) for _, x in sorted(items)]
+        return {str(k): to_py(x) for k, x in items}
+    return v

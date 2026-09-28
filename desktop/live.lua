@@ -1,0 +1,146 @@
+-- Desktop front of the player: what liveset_manager.lua (norns screen and keys) does,
+-- as a state for the Live page of the editor and actions coming from it.
+-- The player is lib/player.lua, the same file norns runs.
+
+local Player = include("liveset_manager/lib/player")
+local Live = {}
+
+-- other songs of the Liveset: harmonic and in tempo first, then the rest (as on norns)
+local function transition_targets()
+  local out = {}
+  if not (Player.project and Player.song) then return out end
+  for i, s in ipairs(Player.project.songs) do
+    if s ~= Player.song and s.id ~= Player.song.id then
+      local h = Player.harmonic(Player.song.camelot, s.camelot)
+      local b = Player.bpm_ok(Player.song.bpm, s.bpm)
+      out[#out + 1] = { index = i, song = s, harmonic = h, tempo = b and true or false, rank = (h and 0 or 2) + (b and 0 or 1) }
+    end
+  end
+  table.sort(out, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.index < b.index end)
+  return out
+end
+
+local function song_index()
+  for k, s in ipairs(Player.project and Player.project.songs or {}) do
+    if s == Player.song then return k end
+  end
+end
+
+function Live.init(shim)
+  Player.on_relay = shim.on_relay           -- the engine relays the clock itself
+  Player.log = function(msg) print("liveset: " .. msg) end
+  Player.on_change = function() end         -- the page polls the state
+  Player.load_settings()
+  Player.load_devices()
+  Player.connect()
+  -- a device plugged or unplugged: reconnect by name, as on norns
+  midi.add = function() Player.connect() end
+  midi.remove = function() Player.connect() end
+  clock.transport.start = function() Player.running = true end
+  -- a build-up's own stop keeps what it set up for the drop
+  clock.transport.stop = function()
+    Player.running = false
+    if not Player.hold then Player.abort_buildup() Player.cancel() end
+  end
+  local c, n = Player.last_project()
+  if c then Player.load_project(c, n) end
+end
+
+-- ---------- actions from the Live page ----------
+local ACT = {}
+function ACT.load(c, n) Player.load_project(c, n) end
+function ACT.song(i) Player.select_song(i) end
+function ACT.launch(i) Player.launch(i) end   -- forcing a waiting step is its own button
+function ACT.cancel()
+  if Player.transition then Player.abort_transition()
+  elseif Player.buildup then Player.abort_buildup()
+  else Player.cancel() end
+end
+function ACT.force() Player.force() end
+function ACT.stop_buildup() Player.abort_buildup() end
+function ACT.transition(i)
+  local s = Player.project and Player.project.songs[i]
+  if s then Player.start_transition(s) end
+end
+function ACT.option(d) Player.transition_option(d) end
+function ACT.next() Player.next_move() end
+function ACT.abort() Player.abort_transition() end
+function ACT.cut(g) Player.set_cut(g, not Player.cut[g]) end
+function ACT.temp() Player.toggle_temp() end
+function ACT.macro(k, v)
+  local m = Player.slots[k]
+  if m then
+    Player.set_macro(m, v)
+    Player.feedback({ action = "macro", slot = k }, Player.macro_value[m.id])
+  end
+end
+function ACT.projects() end   -- the state lists them anyway
+
+function Live.act(name, a, b)
+  local f = ACT[name]
+  if f then f(a, b) end
+end
+
+-- ---------- state for the page ----------
+function Live.state()
+  local st = {
+    running = Player.running, beat = math.floor(clock.get_beats()), tempo = clock.get_tempo(),
+    projects = Player.list_projects(),
+    project = Player.key and { category = Player.key.category, name = Player.key.name } or nil,
+    cue = Player.cue ~= nil, armed = Player.armed, current = Player.current,
+    cut = Player.cut, temp = Player.temp and Player.temp.count or nil,
+    devices = {}, controllers = {}, slots = {},
+  }
+  local pending = {}
+  for id in pairs(Player.pending or {}) do pending[#pending + 1] = id end
+  table.sort(pending)
+  st.pending = pending
+  for _, id in ipairs(Player.order) do
+    local d = Player.devices[id]
+    st.devices[#st.devices + 1] = { id = id, connected = d.midi ~= nil, clock = d.clock, echo = not Player.no_echo[id] }
+  end
+  for _, name in pairs(Player.controllers) do st.controllers[#st.controllers + 1] = name end
+  table.sort(st.controllers)
+
+  if Player.project then
+    st.songs = {}
+    for i, s in ipairs(Player.project.songs) do
+      st.songs[i] = { title = s.title, bpm = s.bpm, camelot = s.camelot }
+    end
+    st.song = song_index()
+  end
+  if Player.song then
+    st.sections = {}
+    for i, s in ipairs(Player.song.sections) do
+      st.sections[i] = { name = s.name, note = s.note, buildup = s.buildup and true or false, entry = s.entry and true or false }
+    end
+  end
+  local phase, n, of = Player.buildup_progress()
+  if phase then st.buildup = { phase = phase, n = n, of = of } end
+
+  for k = 1, Player.SLOTS do
+    local m = Player.slots[k]
+    st.slots[k] = m and { name = m.name or "?", scope = Player.slot_scope(k), value = Player.macro_value[m.id] } or false
+  end
+
+  local tr = Player.transition
+  if tr then
+    local opt = tr.options[tr.option]
+    local steps = {}
+    for k, s in ipairs(opt.steps) do steps[k] = { kind = s.kind, layer = s.layer, device = s.device } end
+    local kinds = {}
+    for k, o in ipairs(tr.options) do kinds[k] = o.kind end
+    st.transition = { from = tr.from and tr.from.title, to = tr.to.title, to_camelot = tr.to.camelot,
+                      entry = tr.to.sections[tr.entry] and tr.to.sections[tr.entry].name,
+                      kind = opt.kind, option = tr.option, options = kinds, step = tr.step, steps = steps }
+  else
+    st.targets = {}
+    for k, it in ipairs(transition_targets()) do
+      st.targets[k] = { index = it.index, title = it.song.title, camelot = it.song.camelot, bpm = it.song.bpm,
+                        harmonic = it.harmonic, tempo = it.tempo }
+    end
+  end
+  return st
+end
+
+return Live

@@ -288,6 +288,17 @@ function Player.connect()
 
   Player.feedback_cuts()   -- controller buttons show which groups play
 
+  -- the desktop app relays the clock itself, closer to the MIDI driver (on norns the
+  -- master's event handler above does it): tell it who relays to whom
+  if Player.on_relay then
+    local followers = {}
+    for _, id in ipairs(Player.order) do
+      local d = Player.devices[id]
+      if id ~= master and d.clock == "follower" and d.port then followers[#followers + 1] = d.port end
+    end
+    Player.on_relay(master and Player.devices[master].port, followers)
+  end
+
   if master then
     params:set("clock_source", 2)                                -- midi
     params:set("clock_midi_in", Player.devices[master].port + 2) -- options: all, none, 1..16
@@ -922,6 +933,9 @@ function Player.play(states, done, opts)
   -- waited for again (until it echoes once more)
   clock.run(function()
     clock.sleep(clock.get_beat_sec() * ECHO_TIMEOUT_BEATS)
+    if Player.cue == cue and next(Player.pending) then
+      clock.sync(q > 0 and q or 1, -LEAD)          -- on the grid, like everything else
+    end
     if Player.cue == cue and next(Player.pending) then
       for id in pairs(Player.pending) do
         Player.no_echo[id] = true
