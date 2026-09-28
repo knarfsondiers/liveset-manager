@@ -176,7 +176,7 @@ def list_projects():
 
 def empty_project(category, name):
     return {"version": 1, "rev": 0, "category": category, "name": name,
-            "bpm_tolerance": 6, "songs": []}
+            "tempo_range": 6, "songs": []}
 
 
 class Handler(SimpleHTTPRequestHandler):

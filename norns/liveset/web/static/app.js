@@ -406,8 +406,9 @@ function viewProject() {
   }
   function del(i) { if (!confirm(t("project.delete.confirm", { name: P.songs[i].title }))) return; P.songs.splice(i, 1); touch(); render(); }
 
-  const tol = h("input", { type: "number", min: 0, max: 50, value: P.bpm_tolerance ?? 6, style: "width:70px",
-    onchange: (e) => { P.bpm_tolerance = +e.target.value; touch(); } });
+  // in BPM (the old percentage, bpm_tolerance, is left aside)
+  const tol = h("input", { type: "number", min: 0, max: 40, step: 1, value: P.tempo_range ?? 6, style: "width:70px",
+    onchange: (e) => { P.tempo_range = Math.max(0, Math.min(40, +e.target.value || 0)); e.target.value = P.tempo_range; delete P.bpm_tolerance; touch(); } });
 
   mount(
     conflictBanner(),
@@ -426,7 +427,7 @@ function viewProject() {
     h("div", { class: "inline-form" }, h("a", { class: "btn", href: link.macros(P.category, P.name) },
       t("project.macros", { n: (P.macros || []).length })), h("span", { class: "hint" }, t("project.macros.hint"))),
     h("div", { class: "inline-form" }, h("label", { class: "readout" }, h("span", {}, t("project.tolerance")),
-      h("span", { style: "display:flex;gap:6px;align-items:center;font-size:16px;color:inherit" }, tol, "%"))),
+      h("span", { style: "display:flex;gap:6px;align-items:center;font-size:16px;color:inherit" }, "±", tol, "BPM")), h("span", { class: "hint" }, t("project.tolerance.hint"))),
   );
 }
 

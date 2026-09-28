@@ -1047,10 +1047,11 @@ function Player.harmonic(a, b)
   return na == nb
 end
 
+-- in tempo: at most tempo_range BPM apart (the project's setting, 6 by default)
 function Player.bpm_ok(a, b)
-  local tol = (Player.project and Player.project.bpm_tolerance) or 6
+  local range = tonumber(Player.project and Player.project.tempo_range) or 6
   a, b = tonumber(a), tonumber(b)
-  return a and b and math.abs(b - a) / a * 100 <= tol
+  return a and b and math.abs(b - a) <= range
 end
 
 local function entry_index(song)
