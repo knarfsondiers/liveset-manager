@@ -17,6 +17,12 @@ Data: `~/Library/Application Support/Liveset Manager/liveset/` (macOS),
 (Linux) — the same layout as `dust/data/liveset/` on norns: copy a set over as is.
 `LIVESET_HOME` points somewhere else, `LIVESET_PORT` changes the port (8080).
 
+## An iPad or a phone as the Live screen
+
+Tick *Reachable from the local network* in the app's window, then open the address it shows
+on the iPad or phone (same Wi-Fi). Off by default: while on, any device on the network can
+play the set. `LIVESET_HOST=0.0.0.0` does the same from the command line.
+
 ## On stage
 
 The Live page: songs, sections (click to launch), transition (Space: next step, or force

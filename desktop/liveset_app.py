@@ -7,8 +7,10 @@ editor, plus a Live page that replaces the norns screen: http://localhost:8080/#
 Data: LIVESET_HOME (default: the app data folder of the system)/liveset/ — the same
 layout as dust/data/liveset/ on norns, so a norns set can be copied over as is.
 """
+import json
 import os
 import shutil
+import socket
 import sys
 import threading
 import webbrowser
@@ -45,16 +47,13 @@ def main():
     engine = Engine(CODE, home)
     engine.start()
     server.LIVE = engine
-    port = int(os.environ.get("LIVESET_PORT", "8080"))
-    httpd = server.ThreadingHTTPServer(("127.0.0.1", port), server.Handler)
-    httpd.daemon_threads = True
-    base = "http://localhost:%d/" % port
-    print("Liveset Manager: %s#/live  (data: %s)" % (base, data), flush=True)
+    web = WebServer(server, int(os.environ.get("LIVESET_PORT", "8080")), data)
+    web.start(lan_setting(data))
+    print("Liveset Manager: %s#/live  (data: %s)" % (web.local_url(), data), flush=True)
     if not os.environ.get("LIVESET_NO_BROWSER"):
-        threading.Timer(0.8, lambda: webbrowser.open(base + "#/live")).start()
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        threading.Timer(0.8, lambda: webbrowser.open(web.local_url() + "#/live")).start()
     try:
-        control_window(base, data, engine)      # closing it quits the app
+        control_window(web, engine)             # closing it quits the app
     except Exception:                           # no display / no tkinter: console only
         try:
             threading.Event().wait()
@@ -62,7 +61,76 @@ def main():
             pass
 
 
-def control_window(base, data, engine):
+# ---------- open to the local network (an iPad or a phone as the Live screen) ----------
+def lan_setting(data):
+    """settings.json "desktop_lan": the pages reachable from other devices of the network.
+    Off by default: anyone on the network could then play the set."""
+    if os.environ.get("LIVESET_HOST"):
+        return os.environ["LIVESET_HOST"] != "127.0.0.1"
+    try:
+        with open(os.path.join(data, "settings.json"), encoding="utf-8") as f:
+            return bool(json.load(f).get("desktop_lan"))
+    except (OSError, ValueError):
+        return False
+
+
+def save_lan_setting(data, on):
+    path = os.path.join(data, "settings.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        s = {}
+    s["desktop_lan"] = bool(on)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def lan_addresses():
+    """The addresses other devices can use: the .local name and the IP on the network."""
+    out = []
+    name = socket.gethostname()
+    if name:
+        out.append(name if name.endswith(".local") else name.split(".")[0] + ".local")
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))              # no packet is sent: it only picks the interface
+        out.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    return out
+
+
+class WebServer:
+    """The editor's HTTP server, on this computer only or on the local network too."""
+    def __init__(self, server, port, data):
+        self.server, self.port, self.data = server, port, data
+        self.httpd, self.lan = None, False
+
+    def start(self, lan):
+        self.stop()
+        self.lan = lan
+        self.httpd = self.server.ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", self.port), self.server.Handler)
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def stop(self):
+        if self.httpd:
+            self.httpd.shutdown()
+            self.httpd.server_close()
+            self.httpd = None
+
+    def local_url(self):
+        return "http://localhost:%d/" % self.port
+
+    def lan_urls(self):
+        return ["http://%s:%d/#/live" % (a, self.port) for a in lan_addresses()] if self.lan else []
+
+
+def control_window(web, engine):
     """A small window: the app has no other one (the pages open in the browser)."""
     import tkinter as tk
     root = tk.Tk()
@@ -70,6 +138,7 @@ def control_window(base, data, engine):
     root.resizable(False, False)
     fr = "fr" in (os.environ.get("LANG", "") + os.environ.get("LC_ALL", "")).lower()
     T = (lambda f, e: f) if fr else (lambda f, e: e)
+    base = web.local_url()
     tk.Label(root, text="Liveset Manager", font=("Helvetica", 16, "bold")).pack(padx=20, pady=(16, 4))
     status = tk.Label(root, text="", justify="left")
     status.pack(padx=20, pady=4)
@@ -77,7 +146,39 @@ def control_window(base, data, engine):
     row.pack(padx=20, pady=10)
     tk.Button(row, text=T("Page Live", "Live page"), command=lambda: webbrowser.open(base + "#/live")).pack(side="left", padx=4)
     tk.Button(row, text=T("Éditeur", "Editor"), command=lambda: webbrowser.open(base + "#/")).pack(side="left", padx=4)
-    tk.Label(root, text=T("Fermer cette fenêtre quitte l'app.", "Closing this window quits the app."), fg="#666").pack(padx=20, pady=(0, 14))
+
+    # an iPad or a phone as the Live screen
+    lan = tk.BooleanVar(value=web.lan)
+    lan_box = tk.Frame(root)
+    lan_box.pack(padx=20, pady=(4, 4), fill="x")
+    lan_urls = tk.Label(lan_box, text="", justify="left", fg="#1f5fbf", font=("Helvetica", 13, "bold"))
+    lan_help = tk.Label(lan_box, text="", justify="left", fg="#666", wraplength=340)
+
+    def show_lan():
+        urls = web.lan_urls()
+        lan_urls.config(text="\n".join(urls))
+        lan_help.config(text=T("Ouvrez cette adresse sur l'iPad ou le téléphone (même réseau Wi-Fi). "
+                               "Tout appareil du réseau peut alors piloter le set.",
+                               "Open this address on the iPad or phone (same Wi-Fi network). "
+                               "Any device on the network can then play the set.") if urls else "")
+
+    def toggle():
+        try:
+            web.start(lan.get())
+            save_lan_setting(web.data, lan.get())
+        except OSError as e:
+            lan.set(web.lan)
+            lan_help.config(text=str(e))
+            return
+        show_lan()
+
+    tk.Checkbutton(lan_box, text=T("Accessible depuis le réseau local (iPad, téléphone)",
+                                   "Reachable from the local network (iPad, phone)"),
+                   variable=lan, command=toggle).pack(anchor="w")
+    lan_urls.pack(anchor="w", pady=(4, 0))
+    lan_help.pack(anchor="w")
+    show_lan()
+    tk.Label(root, text=T("Fermer cette fenêtre quitte l'app.", "Closing this window quits the app."), fg="#666").pack(padx=20, pady=(8, 14))
 
     def refresh():
         st = engine.snapshot()

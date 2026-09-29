@@ -22,6 +22,16 @@ your browser. **Closing it quits the app.**
 Plug your devices and controllers into the computer over USB. The app follows the clock
 master's MIDI clock and relays it to the followers, as norns does.
 
+## An iPad or a phone as the Live screen
+
+Tick **Reachable from the local network (iPad, phone)** in the app's window: it shows the
+address to open on the other device (for example `http://my-mac.local:8080/#/live`), on
+the same Wi-Fi network. The Live page and the editor then work from its browser, by touch;
+the computer still plays the set and talks to the devices. The choice is kept for the next
+launch.
+
+It is off by default: while it is on, any device on the network can play the set.
+
 ## The Live page
 
 - **Top bar**: the Liveset, bar and beat, *Waiting for …* with **Force**, build-up progress

@@ -22,6 +22,17 @@ votre navigateur. **La fermer quitte l'app.**
 Branchez vos machines et vos contrôleurs à l'ordinateur en USB. L'app suit l'horloge MIDI du
 maître d'horloge et la relaie aux autres, comme le norns.
 
+## Un iPad ou un téléphone comme écran Live
+
+Cochez **Accessible depuis le réseau local (iPad, téléphone)** dans la fenêtre de l'app : elle
+affiche l'adresse à ouvrir sur l'autre appareil (par exemple
+`http://mon-mac.local:8080/#/live`), sur le même réseau Wi-Fi. La page Live et l'éditeur
+marchent alors depuis son navigateur, au doigt ; c'est toujours l'ordinateur qui joue le set
+et parle aux machines. Le choix est gardé pour le lancement suivant.
+
+C'est désactivé par défaut : tant que c'est coché, n'importe quel appareil du réseau peut
+piloter le set.
+
 ## La page Live
 
 - **Barre du haut** : le Liveset, mesure et temps, *En attente de …* avec **Forcer**, la
