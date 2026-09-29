@@ -38,7 +38,6 @@ norns/liveset_manager/  → install as dust/code/liveset_manager/
   liveset_manager.lua   the norns script (screen and keys)
 desktop/                the same app for a computer (Live page instead of the norns screen)
 docs/                   documentation (English, French in docs/fr/)
-norns/liveset-lot0/     MIDI test script used to validate device behaviour
 ```
 
 Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, `settings.json` with the controller mappings, one JSON file per Liveset), so norns updates leave it in place.
