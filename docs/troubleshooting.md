@@ -1,7 +1,7 @@
 # Troubleshooting
 
-**A section or a transition step stays on *waiting DN*.** A device set to echo its program
-changes did not echo. After 4 bars norns applies anyway (on the grid) and stops waiting for
+**A section or a transition step stays *waiting* for a device.** The screen shows the short
+name of the device it waits for. Set to echo its program changes, it did not echo. After 4 bars norns applies anyway (on the grid) and stops waiting for
 that device; **K3** (or *next* on the controller, **Force** on the Live page) applies at
 once. Check that the device sends its program changes back (program change send on, on the
 pattern channel) and save its project.

@@ -1,7 +1,8 @@
 # Dépannage
 
-**Une section ou une étape de transition reste sur *en attente DN*.** Une machine réglée pour
-renvoyer l'écho de ses program change ne l'a pas renvoyé. Au bout de 4 mesures, le norns
+**Une section ou une étape de transition reste *en attente* d'une machine.** L'écran affiche
+le nom court de la machine attendue. Réglée pour renvoyer l'écho de ses program change, elle
+ne l'a pas renvoyé. Au bout de 4 mesures, le norns
 applique quand même (sur la grille) et n'attend plus cette machine ; **K3** (ou *suivante* sur
 le contrôleur, **Forcer** sur la page Live) applique tout de suite. Vérifiez que la machine
 renvoie ses program change (program change send activé, sur le canal des patterns) et

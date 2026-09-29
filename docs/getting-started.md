@@ -26,7 +26,7 @@ replaces the norns screen, and the editor is the same.
    the app). Add a missing one, and import its CCs from midi.guide. See
    [Device profiles](devices.md).
 2. **Livesets** page: type the name of your *Liveset machines* (your rig, for example
-   `LIVE DT2+DN`) and the name of the Liveset, then **Create Liveset**. A new rig asks
+   `Live rig`) and the name of the Liveset, then **Create Liveset**. A new rig asks
    which devices it uses and which one is the clock master.
 3. Add your **songs** in set order, with BPM and key (Camelot).
 4. In a song, click the **faceplates** to place each part: name, part (kick, bass, pad…),

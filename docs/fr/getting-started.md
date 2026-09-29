@@ -28,7 +28,7 @@ remplace l'écran du norns, et l'éditeur est le même.
    fournis). Ajoutez ceux qui manquent, et importez leurs CC depuis midi.guide. Voir
    [Profils de machines](devices.md).
 2. Page **Livesets** : saisissez le nom de vos *Machines du liveset* (votre setup, par exemple
-   `LIVE DT2+DN`) et le nom du Liveset, puis **Créer le Liveset**. Un nouveau setup demande
+   `Setup live`) et le nom du Liveset, puis **Créer le Liveset**. Un nouveau setup demande
    quelles machines il utilise et laquelle est le maître d'horloge.
 3. Ajoutez vos **morceaux** dans l'ordre du set, avec BPM et tonalité (Camelot).
 4. Dans un morceau, cliquez sur les **façades** pour placer chaque partie : nom, rôle, groupe

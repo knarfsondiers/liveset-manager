@@ -61,5 +61,5 @@ push a tag `desktop-v…`).
 
 `desktop/tools/fake_devices.py [seconds] [bpm]` (macOS, Linux) opens two virtual devices: a
 clock master that echoes its pattern changes and a follower that measures the clock it
-gets. Point the DT and DN profiles to `Fake Digitakt II` and `Fake Digitone` in a copy of
-your data (`LIVESET_HOME`).
+gets. In a copy of your data (`LIVESET_HOME`), set the MIDI port of your clock master's
+profile to `Fake Digitakt II` and the one of a follower to `Fake Digitone`.
