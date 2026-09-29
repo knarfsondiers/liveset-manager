@@ -1,0 +1,68 @@
+# App de bureau
+
+Liveset Manager tourne aussi sur un ordinateur (macOS, Windows, Linux), pour ceux qui n'ont
+pas de norns. C'est la même app : le même player (`norns/liveset_manager/lib/player.lua`,
+exécuté en Lua 5.3 dans Python) et le même éditeur. Seuls l'écran et les boutons du norns sont
+remplacés, par la **page Live**.
+
+> État : la version macOS a été essayée avec des machines virtuelles ; les versions Windows et
+> Linux sont produites par la construction automatique mais pas encore essayées.
+
+## Installer
+
+- **App empaquetée** : téléchargez-la depuis la construction *desktop app* du dépôt (onglet
+  Actions), et ouvrez *Liveset Manager*. macOS : l'app n'est pas encore signée — la première
+  fois, clic droit > Ouvrir.
+- **Depuis le dépôt** : `cd desktop && python3 -m venv .venv && .venv/bin/pip install -r
+  requirements.txt && .venv/bin/python liveset_app.py`.
+
+Une petite fenêtre montre les machines que voit l'app et ouvre la page Live et l'éditeur dans
+votre navigateur. **La fermer quitte l'app.**
+
+Branchez vos machines et vos contrôleurs à l'ordinateur en USB. L'app suit l'horloge MIDI du
+maître d'horloge et la relaie aux autres, comme le norns.
+
+## La page Live
+
+- **Barre du haut** : le Liveset, mesure et temps, *En attente de …* avec **Forcer**, la
+  progression d'une montée avec **Arrêter**, **TEMP**, **Annuler**.
+- **Morceaux** : cliquez pour en choisir un.
+- **Sections** : cliquez pour lancer. Celle qui joue est allumée, celle qui attend clignote.
+- **Transition** : les autres morceaux, tonalités compatibles d'abord (`=`), `!` hors tempo ;
+  cliquez-en un pour commencer, puis **Étape suivante** (ou **Espace**) pour chaque étape,
+  **Abandonner** pour arrêter.
+- **Groupes de mix** : allumé = le groupe joue ; cliquez pour couper ou remettre.
+- **Macros** : les 16 slots de la section qui joue, un curseur chacun.
+- **Pied de page** : les machines (branchées ou non, ⏱ = maître d'horloge, *sans écho*), les
+  contrôleurs, et le **rapport d'horloge** : régularité de l'horloge reçue, temps pour la
+  relayer, retard du player au réveil.
+
+Touches : **Espace** = étape suivante (ou forcer une étape en attente), **Échap** = annuler.
+
+## Données
+
+`~/Library/Application Support/Liveset Manager/liveset/` (macOS),
+`%APPDATA%\Liveset Manager\liveset\` (Windows), `~/.local/share/liveset-manager/liveset/`
+(Linux). Même organisation que `dust/data/liveset/` sur le norns : un set se copie de l'un à
+l'autre tel quel. `LIVESET_HOME` utilise un autre dossier, `LIVESET_PORT` un autre port
+(8080).
+
+## Précision
+
+L'horloge est relayée depuis le fil MIDI, sans passer par le player. Mesuré sur un Mac à
+126 BPM avec des machines virtuelles : régularité ±0,4 ms, relais 0,05 ms, player en retard
+d'environ 1 ms. Avec de vraies machines en USB, le rapport d'horloge de la page Live montre
+vos propres chiffres.
+
+## Construire
+
+`desktop/build.sh` construit l'app pour le système sur lequel il tourne (PyInstaller). La
+construction *desktop app* sur GitHub produit macOS, Windows et Linux (lancez-la depuis
+l'onglet Actions, ou poussez un tag `desktop-v…`).
+
+## Essayer sans instruments
+
+`desktop/tools/fake_devices.py [secondes] [bpm]` (macOS, Linux) ouvre deux machines
+virtuelles : un maître d'horloge qui renvoie l'écho de ses changements de pattern, et une
+machine qui suit l'horloge et mesure celle qu'elle reçoit. Faites pointer les profils DT et
+DN vers `Fake Digitakt II` et `Fake Digitone` dans une copie de vos données (`LIVESET_HOME`).

@@ -1,8 +1,10 @@
 # Liveset Manager
 
-A live-set companion for dawless setups, running on [norns](https://monome.org/docs/norns/).
+A live-set companion for dawless setups, running on [norns](https://monome.org/docs/norns/) or on a computer (macOS, Windows, Linux).
 
-Plan your set in a web editor served by norns — songs, sections, which pattern each device plays and which tracks are muted — then run it from norns on stage: pattern changes, mutes and parameter snapshots land exactly when each device switches pattern.
+Plan your set in a web editor — songs, sections, which pattern each device plays and which tracks are active — then run it on stage: pattern changes, mutes and parameter snapshots land exactly when each device switches pattern, and transitions move from one song to the next layer by layer, with the keys checked on the Camelot wheel.
+
+**Documentation: [`docs/`](docs/README.md)** — *[en français](docs/fr/README.md)*.
 
 Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. Profiles for the Elektron Digitakt II and Digitone ship as examples; the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
@@ -12,16 +14,16 @@ Nothing is tied to one brand: every device is described by a profile (pattern fo
 - **Macros** — one knob moves several parameters, each between its own min and max; defined for the Liveset or a section, placed in 16 slots (sections override the Liveset's), presets shared by every Liveset and added together.
 - **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
 - **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.
-- **Controllers** — the buttons that launch sections and cut mix groups, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
+- **Controllers** — buttons that launch sections, cut mix groups and toggle TEMP, knobs for the 16 macro slots, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
 
 The **Guide** page of the editor draws all of this.
 
-> Status: early development. The web editor works; the norns script that plays the set is next.
+> Status: in use on stage with norns (Digitakt II + Digitone). The desktop app is new: tried on macOS with virtual devices, Windows and Linux builds not tried yet.
 
 ## Without norns
 
 `desktop/` is the same app for a computer (macOS, Windows, Linux): the same player and
-editor, with a Live page instead of the norns screen. See `desktop/README.md`.
+editor, with a Live page instead of the norns screen. See [Desktop app](docs/desktop.md).
 
 ## What's in here
 
@@ -32,6 +34,10 @@ norns/liveset_manager/  → install as dust/code/liveset_manager/
   web/server.py         web editor backend (Python standard library only)
   web/static/           editor UI (no framework, no CDN — works offline)
   data/devices.json     default device profiles, copied on first run
+  lib/player.lua        the player: sections, transitions, mix, macros, TEMP, build-ups
+  liveset_manager.lua   the norns script (screen and keys)
+desktop/                the same app for a computer (Live page instead of the norns screen)
+docs/                   documentation (English, French in docs/fr/)
 norns/liveset-lot0/     MIDI test script used to validate device behaviour
 ```
 

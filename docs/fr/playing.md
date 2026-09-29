@@ -1,0 +1,129 @@
+# Jouer en live
+
+## Sur norns
+
+Le script a sept pages. **E1** change de page, **E2** sélectionne, **K3** agit, **K2**
+revient ou annule.
+
+| Page | K3 | K2 | E3 |
+|---|---|---|---|
+| LIVESETS | charger | | |
+| MORCEAUX | choisir | retour | |
+| SECTIONS | lancer (forcer une étape qui attend une machine) | arrêter une montée, annuler un lancement en attente | |
+| TRANSITION | choisir un morceau, puis jouer chaque étape | abandonner | choisir harmonique / rythmique avant la première étape |
+| MIX | couper / remettre un groupe | lui apprendre un bouton du contrôleur | |
+| MACROS | TEMP actif / inactif | | bouger le slot choisi |
+| CONTROLES | apprendre l'action choisie depuis un bouton | annuler l'apprentissage | envoyer son CC à un contrôleur en mode learn |
+
+L'en-tête affiche le morceau, le BPM et un temps qui clignote (ou *arret*) ; `TEMP` apparaît
+sur toutes les pages tant que TEMP écoute. Sur la page SECTIONS, le pense-bête de la section
+choisie s'affiche sous la liste.
+
+## Sur un ordinateur
+
+La **page Live** de l'app de bureau fait la même chose avec des boutons : voir
+[App de bureau](desktop.md). **Espace** joue l'étape suivante d'une transition (ou force une
+étape en attente), **Échap** annule.
+
+## Lancer une section
+
+Lancer une section :
+
+1. envoie à chaque machine le **program change** de son pattern, tout de suite ;
+2. envoie à chaque piste du morceau son **état de mute** (un mute fait à la main ne survit
+   jamais à un changement de section), et les **réglages** de la section, sur la grille
+   choisie dans les Réglages ;
+3. une machine qui **recharge son kit** au changement de pattern reçoit à nouveau ses mutes et
+   ses réglages juste après sa bascule.
+
+### Quand les choses tombent
+
+- Les **changements de pattern** suivent la bascule de chaque machine (la fin de son pattern,
+  ou sa longueur de CHANGE). Les machines qui renvoient leur program change en *écho*
+  annoncent la bascule un demi-temps à l'avance : le norns se sert de cet écho pour envoyer
+  le reste pile sur la bascule.
+- Les **mutes** tombent sur la grille : tout de suite, au temps suivant, à la mesure suivante
+  (par défaut), ou toutes les 2 ou 4 mesures, toujours un tick d'horloge en avance pour que
+  le premier coup soit déjà coupé ou déjà joué.
+- **En attente d'une machine** : si une machine censée renvoyer l'écho reste muette, le norns
+  attend 4 mesures au plus, puis applique sur la grille et n'attend plus cette machine
+  (jusqu'à ce qu'elle renvoie de nouveau l'écho). L'écran dit quelle machine il attend ;
+  **K3** (ou *suivante* sur le contrôleur, ou **Forcer** sur la page Live) applique tout de
+  suite.
+
+## Transitions
+
+De la section qui joue vers un autre morceau, **une machine et une couche à la fois** : le
+beat, puis la basse, puis les instrus, puis le reste. Chaque étape attend K3 (ou le bouton
+*suivante* du contrôleur).
+
+- **Tonalités** (Camelot) : la page TRANSITION liste d'abord les morceaux compatibles,
+  marqués `=` ; ceux qui se heurtent sont grisés ; `!` veut dire hors de l'écart de tempo.
+- **Transition harmonique** (tonalités compatibles) : les parties tonales de A jouent jusqu'à
+  ce que leur machine passe à B.
+- **Transition rythmique** (tonalités qui se heurtent, ou forcée avec E3) : la première étape
+  coupe les parties tonales de A ; seul le beat joue, puis B arrive.
+- **Ce que B amène** : quand une machine passe à B, elle n'amène que les parties (rôles) qui
+  jouaient juste avant — pas de snare de B si A n'en avait pas. Les parties que A ne jouait
+  pas arrivent à la dernière étape. Quand une partie de B entre, la même partie de A est
+  coupée sur les machines qui jouent encore A.
+- **Arrivée** : la section marquée *Les transitions arrivent ici*, sinon la première section
+  de B où son kick joue (arriver sur une intro sans beat couperait le beat de A sans rien pour
+  prendre le relais).
+- **Une machine qui porte le beat de A** ne passe à B que si B amène un beat sur elle.
+
+À la fin, l'écran revient sur SECTIONS, sur la section d'arrivée.
+
+## Groupes de mix
+
+Couper kick, basse, drums ou instrus sur toutes les machines d'un coup, par-dessus les mutes
+de la section. Les niveaux ne sont jamais touchés : le mix reste celui fait dans les
+machines. Une nouvelle section remet tous les groupes coupés. Sur un contrôleur, un bouton
+allumé veut dire que le groupe joue.
+
+## Macros
+
+Une macro bouge plusieurs paramètres à la fois, chacun entre son min et son max, quand vous
+tournez son potard (ou E3 sur la page MACROS). Les slots suivent la section qui joue : les
+macros du Liveset, surchargées par celles de la section. Les potards motorisés et les
+couronnes de LED reçoivent la valeur de chaque slot au changement de section. Sur la page
+MACROS du norns, `P` marque une macro du Liveset et `S` une macro de section.
+
+## TEMP
+
+Appuyez sur **TEMP**, puis tournez des potards sur vos machines : le norns retient la valeur
+qu'avait chaque paramètre juste avant votre premier geste. Réappuyez sur **TEMP** : tous les
+paramètres touchés reviennent d'un coup.
+
+- Une valeur que le norns a envoyée (réglages de section, macros, montées) ou vue passer est
+  exacte.
+- Sinon, la première valeur que voit le norns est déjà à un cran : il déduit le cran de votre
+  geste suivant (70 puis 72 → c'était 68). Un seul cran tourné reste faux d'un cran.
+- Les mutes ne sont pas retenus. Un changement de pattern avec rechargement du kit oublie la
+  machine (son kit est revenu de toute façon).
+
+Vos machines doivent envoyer leurs CC quand vous tournez leurs potards (voir
+[Profils de machines](devices.md#exemple-elektron-digitakt-ii-et-digitone)).
+
+## Montées
+
+Une section réglée en **montée** (dialogue de section > Montée) :
+
+- **Durée** : 4, 8, 16 ou 32 mesures, à partir du moment où la section tombe.
+- **Ce qui monte** : des macros ou des paramètres seuls, chacun d'une valeur à une autre,
+  selon une courbe (droite, lente puis rapide, rapide puis lente).
+- **Drop sur** : la section qui suit la montée (ou rester ici).
+- **Stop à la fin** : aucun, ou 1 à 8 mesures de silence avant le drop.
+- **Remettre les paramètres bougés à leur valeur de départ au drop**.
+
+Sans stop, les patterns du drop partent au 2e temps de la dernière mesure : une machine qui
+bascule à chaque mesure bascule pile sur le drop, et mutes et réglages tombent dessus.
+
+Avec un stop, le norns envoie **Stop** au maître d'horloge à la fin (il doit recevoir le
+transport sur son port), compte le silence sur sa propre horloge au tempo du morceau,
+prépare le drop pendant que tout est silencieux (les machines arrêtées basculent tout de
+suite), puis envoie **Start** : le drop repart de son premier pas.
+
+La page SECTIONS affiche `montee 3/8` puis `stop 1/2`. **K2** arrête une montée en cours
+(pendant un stop, les machines repartent tout de suite). Lancer une autre section ou un autre
+morceau l'arrête aussi.

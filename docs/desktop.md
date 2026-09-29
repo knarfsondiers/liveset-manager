@@ -1,0 +1,65 @@
+# Desktop app
+
+Liveset Manager also runs on a computer (macOS, Windows, Linux), for people without norns.
+It is the same app: the same player (`norns/liveset_manager/lib/player.lua`, run in Lua 5.3
+inside Python) and the same editor. Only the norns screen and keys are replaced, by the
+**Live** page.
+
+> Status: the macOS build has been tried with virtual devices; the Windows and Linux builds
+> are produced by the build workflow but not tried yet.
+
+## Install
+
+- **Packaged app**: download it from the repository's *desktop app* build (Actions tab),
+  and open *Liveset Manager*. macOS: the app is not signed yet — the first time,
+  right-click > Open.
+- **From the repository**: `cd desktop && python3 -m venv .venv && .venv/bin/pip install -r
+  requirements.txt && .venv/bin/python liveset_app.py`.
+
+A small window shows the devices the app sees and opens the Live page and the editor in
+your browser. **Closing it quits the app.**
+
+Plug your devices and controllers into the computer over USB. The app follows the clock
+master's MIDI clock and relays it to the followers, as norns does.
+
+## The Live page
+
+- **Top bar**: the Liveset, bar and beat, *Waiting for …* with **Force**, build-up progress
+  with **End it**, **TEMP**, **Cancel**.
+- **Songs**: click to choose one.
+- **Sections**: click to launch. The playing one is lit, the waiting one blinks.
+- **Transition**: the other songs, compatible keys first (`=`), `!` out of tempo; click one
+  to start, then **Next step** (or **Space**) for each step, **Abort** to stop.
+- **Mix groups**: lit = the group plays; click to cut or bring back.
+- **Macros**: the 16 slots of the section playing, one slider each.
+- **Footer**: the devices (connected or not, ⏱ = clock master, *no echo*), the controllers,
+  and the **clock report**: steadiness of the incoming clock, time to relay it, how late
+  the player wakes.
+
+Keys: **Space** = next step (or force a waiting step), **Escape** = cancel.
+
+## Data
+
+`~/Library/Application Support/Liveset Manager/liveset/` (macOS),
+`%APPDATA%\Liveset Manager\liveset\` (Windows), `~/.local/share/liveset-manager/liveset/`
+(Linux). Same layout as `dust/data/liveset/` on norns: a set can be copied from one to the
+other as is. `LIVESET_HOME` uses another folder, `LIVESET_PORT` another port (8080).
+
+## Timing
+
+The clock is relayed from the MIDI thread, without going through the player. Measured on a
+Mac at 126 BPM with virtual devices: steadiness ±0.4 ms, relay 0.05 ms, player about 1 ms
+late. With real USB devices, the Live page's clock report shows your own figures.
+
+## Build
+
+`desktop/build.sh` builds the app for the system it runs on (PyInstaller). The *desktop
+app* workflow on GitHub builds macOS, Windows and Linux (run it from the Actions tab, or
+push a tag `desktop-v…`).
+
+## Trying without instruments
+
+`desktop/tools/fake_devices.py [seconds] [bpm]` (macOS, Linux) opens two virtual devices: a
+clock master that echoes its pattern changes and a follower that measures the clock it
+gets. Point the DT and DN profiles to `Fake Digitakt II` and `Fake Digitone` in a copy of
+your data (`LIVESET_HOME`).
