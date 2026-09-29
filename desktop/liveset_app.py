@@ -187,6 +187,13 @@ def control_window(web, engine):
         status.config(text=T("Machines vues : ", "Devices seen: ") + (", ".join(ports) or "—") + "\n" + T("Horloge : ", "Clock: ") + clk)
         root.after(1000, refresh)
     refresh()
+
+    # the browser opens right after and covers this window: bring it back to the front
+    def to_front():
+        root.lift()
+        root.attributes("-topmost", True)
+        root.after(400, lambda: root.attributes("-topmost", False))
+    root.after(2000, to_front)
     root.mainloop()
 
 
