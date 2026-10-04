@@ -136,6 +136,26 @@ function Live.state()
       st.sections[i] = { name = s.name, note = s.note, buildup = s.buildup and true or false, entry = s.entry and true or false }
     end
   end
+  -- what TEMP will bring back: device, track, parameter, value before (exact or guessed)
+  if Player.temp then
+    local items = {}
+    for key, c in pairs(Player.temp.saved) do
+      local d = Player.devices[c.id]
+      local name
+      for p, cc in pairs(d and d.params or {}) do if cc == c.cc then name = p end end
+      items[#items + 1] = { device = c.id, ch = c.ch, cc = c.cc, param = c.mute and "mute" or name,
+                            track = d and d.addressing == "channel_per_track" and c.ch or nil,
+                            back = c.val, now = Player.known[key], exact = c.exact and true or false,
+                            one_step = c.first ~= nil, mute = c.mute and true or false,
+                            muted = c.mute and d and c.val ~= d.mute.unmuted or false }
+    end
+    table.sort(items, function(a, b)
+      if a.device ~= b.device then return a.device < b.device end
+      if a.ch ~= b.ch then return a.ch < b.ch end
+      return a.cc < b.cc
+    end)
+    st.temp_items = items
+  end
   local phase, n, of = Player.buildup_progress()
   if phase then st.buildup = { phase = phase, n = n, of = of } end
 

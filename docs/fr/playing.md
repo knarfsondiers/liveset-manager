@@ -106,6 +106,11 @@ sont arrêtées).
 - Un changement de pattern avec rechargement du kit oublie les paramètres de la machine (son
   kit est revenu de toute façon), pas ses mutes.
 
+Dans l'app de bureau, la page Live liste ce que TEMP retient tant qu'il est actif : machine,
+piste, paramètre, la valeur à laquelle il revient et la valeur actuelle, et si cette valeur est
+exacte, déduite de votre geste, ou encore une seule valeur vue (tournez encore pour qu'elle
+soit juste).
+
 Vos machines doivent envoyer leurs CC quand vous tournez leurs potards (voir
 [Profils de machines](devices.md#exemple-elektron-digitakt-ii-et-digitone)).
 

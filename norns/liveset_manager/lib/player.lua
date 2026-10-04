@@ -635,7 +635,7 @@ end
 local function remember(key, id, ch, cc, val)
   for C in pairs(Player.captures) do
     if not C.saved[key] then
-      C.saved[key] = { id = id, ch = ch, cc = cc, val = val }
+      C.saved[key] = { id = id, ch = ch, cc = cc, val = val, exact = val ~= nil }
       C.count = C.count + 1
     end
   end
@@ -706,7 +706,7 @@ function Player.on_device_cc(id, ch, cc, val)
     if before == nil then before = (val == d.mute.unmuted) and d.mute.muted or d.mute.unmuted end
     for C in pairs(Player.captures) do
       if not C.saved[key] then
-        C.saved[key] = { id = id, ch = ch, cc = cc, val = before }
+        C.saved[key] = { id = id, ch = ch, cc = cc, val = before, exact = true, mute = true }
         C.count = C.count + 1
         Player.on_change()
       end
@@ -717,7 +717,9 @@ function Player.on_device_cc(id, ch, cc, val)
   for C in pairs(Player.captures) do
     local s = C.saved[key]
     if not s then
-      C.saved[key] = { id = id, ch = ch, cc = cc, val = before or val, first = before == nil and val or nil }
+      -- exact when known; otherwise the first value seen, until the next one tells the step
+      C.saved[key] = { id = id, ch = ch, cc = cc, val = before or val, exact = before ~= nil,
+                       first = before == nil and val or nil }
       C.count = C.count + 1
       Player.on_change()
     elseif s.first and val ~= s.first then
@@ -797,7 +799,8 @@ local function seed_capture(C, song, i, lanes)
     local ch = track_channel(d, tonumber(track) or 1)
     local key = d.id .. "|" .. ch .. "|" .. cc
     if not C.saved[key] then
-      C.saved[key] = { id = d.id, ch = ch, cc = cc, val = Player.known[key] or util.clamp(math.floor(v + 0.5), 0, 127) }
+      C.saved[key] = { id = d.id, ch = ch, cc = cc, val = Player.known[key] or util.clamp(math.floor(v + 0.5), 0, 127),
+                       exact = Player.known[key] ~= nil }
       C.count = C.count + 1
     end
   end

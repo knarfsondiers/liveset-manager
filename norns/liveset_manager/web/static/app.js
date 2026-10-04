@@ -1837,7 +1837,19 @@ function renderLive(st) {
     st.controllers.length ? h("span", {}, t("live.controllers", { names: st.controllers.join(", ") })) : null,
     h("span", { id: "live-clock" }));
 
-  mount(transport, h("div", { class: "live" }, songs, sections, h("div", { class: "live-side" }, transition, mix, macros)), foot);
+  // what TEMP holds: comes back on the section grid when TEMP is pressed again
+  const held = st.temp != null ? Object.values(st.temp_items || {}) : [];
+  const temp = st.temp != null ? h("section", { class: "plate live-temp" },
+    h("h2", { class: "block-title" }, t("live.temp.title")),
+    held.length ? h("ul", { class: "rows" }, held.map((c) => h("li", {},
+      h("strong", {}, c.device + (c.track ? " " + c.track : " ch" + c.ch)), " ",
+      c.mute ? t("live.temp.mute") : (c.param || "CC " + c.cc),
+      h("span", { class: "facts" }, c.mute ? t(c.muted ? "live.temp.muted" : "live.temp.playing")
+        : t("live.temp.back", { back: c.back ?? "?", now: c.now ?? "?" })),
+      h("span", { class: "facts" + (c.exact ? "" : " warn-text") },
+        c.exact ? t("live.temp.exact") : c.one_step ? t("live.temp.onestep") : t("live.temp.guessed")))))
+      : h("p", { class: "hint" }, t("live.temp.empty"))) : null;
+  mount(transport, temp, h("div", { class: "live" }, songs, sections, h("div", { class: "live-side" }, transition, mix, macros)), foot);
   liveClock(st);
 }
 

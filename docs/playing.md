@@ -100,6 +100,10 @@ are stopped).
 - A pattern change with a kit reload forgets that device's parameters (its kit is back
   anyway), not its mutes.
 
+In the desktop app, the Live page lists what TEMP holds while it is on: device, track,
+parameter, the value it comes back to and the current one, and whether that value is exact,
+guessed from your move, or still a single value seen (keep turning to make it exact).
+
 Your devices must send their CCs when you turn their knobs (see
 [Device profiles](devices.md#example-elektron-digitakt-ii-and-digitone)).
 
