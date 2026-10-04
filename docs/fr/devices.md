@@ -47,7 +47,9 @@ norns en USB : aucun câble DIN.
 
 **Digitone (suit l'horloge)**
 
-- SYSTEM > USB CONFIG = USB MIDI (en mode Overbridge, il n'y a pas de port MIDI).
+- SYSTEM > USB CONFIG = USB MIDI sur le norns (en mode Overbridge, le norns ne voit pas de port
+  MIDI). Dans l'app de bureau sur Mac, Overbridge marche aussi, tant qu'Overbridge Engine tourne :
+  il donne à la machine ses ports MIDI (mêmes noms).
 - SYNC : clock receive activé, transport receive activé, program change receive et send
   activés, clock send et transport send désactivés.
 - PORT CONFIG : input et output en USB, output channel = track channel, parameter output =
