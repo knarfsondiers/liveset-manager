@@ -114,7 +114,12 @@ Une section réglée en **montée** (dialogue de section > Montée) :
   selon une courbe (droite, lente puis rapide, rapide puis lente).
 - **Drop sur** : la section qui suit la montée (ou rester ici).
 - **Stop à la fin** : aucun, ou 1 à 8 mesures de silence avant le drop.
-- **Remettre les paramètres bougés à leur valeur de départ au drop**.
+- **Au drop, remettre ce que la montée a bougé** : chaque paramètre bougé par ses rampes, et
+  chaque potard tourné sur les machines pendant la montée, retrouve la valeur qu'il avait juste
+  avant la montée (retenue comme le fait TEMP) : le drop retrouve vos instruments tels qu'ils
+  étaient. Une rampe sur un paramètre que le norns n'a ni envoyé ni vu revient à sa valeur de
+  départ. Les réglages du drop sont envoyés juste après, et une machine dont le pattern change
+  avec rechargement du kit revient telle que son kit est sauvegardé.
 
 Sans stop, les patterns du drop partent au 2e temps de la dernière mesure : une machine qui
 bascule à chaque mesure bascule pile sur le drop, et mutes et réglages tombent dessus.

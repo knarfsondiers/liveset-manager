@@ -108,7 +108,12 @@ A section set as a **build-up** (section dialog > Build-up):
   (straight, slow then fast, fast then slow).
 - **Drop into**: the section that follows the build-up (or stay).
 - **Stop at the end**: none, or 1 to 8 bars of silence before the drop.
-- **Put the moved parameters back at the drop**: sends each one its start value.
+- **At the drop, put back what the build-up moved**: every parameter its ramps moved, and
+  every knob turned on the devices during the build-up, gets back the value it had just
+  before the build-up (caught as TEMP does), so the drop finds your instruments as they
+  were. A ramp on a parameter norns had neither sent nor seen goes back to its start
+  value. The drop's own settings are sent right after, and a device whose pattern changes
+  with a kit reload comes back as its kit was saved.
 
 Without a stop, the drop's patterns are sent on the 2nd beat of the last bar: a device
 switching every bar switches right on the drop, and mutes and settings land on it.

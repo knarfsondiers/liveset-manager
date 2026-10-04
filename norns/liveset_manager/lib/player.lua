@@ -622,18 +622,41 @@ function Player.resolve_slots()
   Player.feedback_slots()
 end
 
+-- Captures: TEMP and a build-up playing each keep, for every parameter that moves while
+-- they are on, the value it had just before; they give them all back at once.
+Player.captures = {}   -- capture -> true
+
+local function new_capture()
+  local C = { saved = {}, macros = {}, count = 0 }
+  Player.captures[C] = true
+  return C
+end
+
 local function remember(key, id, ch, cc, val)
-  local T = Player.temp
-  if T and not T.saved[key] then
-    T.saved[key] = { id = id, ch = ch, cc = cc, val = val }
-    T.count = T.count + 1
+  for C in pairs(Player.captures) do
+    if not C.saved[key] then
+      C.saved[key] = { id = id, ch = ch, cc = cc, val = val }
+      C.count = C.count + 1
+    end
   end
+end
+
+-- sends back what a capture kept (and ends it)
+local function give_back(C)
+  Player.captures[C] = nil
+  for _, s in pairs(C.saved) do
+    local d = Player.devices[s.id]
+    if d and s.val then send_cc(d, s.ch, s.cc, s.val) end
+  end
+  for id, v in pairs(C.macros) do Player.macro_value[id] = v or nil end
+  Player.feedback_slots()
 end
 
 function Player.set_macro(m, v)
   v = util.clamp(math.floor(v + 0.5), 0, 127)
-  local T = Player.temp
-  if T and T.macros[m.id] == nil then T.macros[m.id] = Player.macro_value[m.id] or false end
+  for C in pairs(Player.captures) do
+    if C.macros[m.id] == nil then C.macros[m.id] = Player.macro_value[m.id] or false end
+  end
   Player.macro_value[m.id] = v
   for _, tg in ipairs(m.targets or {}) do
     local d = Player.devices[tg.device]
@@ -668,13 +691,12 @@ function Player.on_device_cc(id, ch, cc, val)
   local d = Player.devices[id]
   if d.mute and d.mute.mode == "cc" and cc == d.mute.cc then return end   -- a mute is not a parameter
   local key = id .. "|" .. ch .. "|" .. cc
-  local T = Player.temp
-  if T then
-    local s = T.saved[key]
+  local before = Player.known[key]
+  for C in pairs(Player.captures) do
+    local s = C.saved[key]
     if not s then
-      local before = Player.known[key]
-      remember(key, id, ch, cc, before or val)
-      if before == nil then T.saved[key].first = val end
+      C.saved[key] = { id = id, ch = ch, cc = cc, val = before or val, first = before == nil and val or nil }
+      C.count = C.count + 1
       Player.on_change()
     elseif s.first and val ~= s.first then
       s.val = util.clamp(s.first - (val - s.first), 0, 127)
@@ -689,24 +711,18 @@ end
 function Player.forget(id)
   local prefix = id .. "|"
   for k in pairs(Player.known) do if k:sub(1, #prefix) == prefix then Player.known[k] = nil end end
-  local T = Player.temp
-  if T then
-    for k in pairs(T.saved) do if k:sub(1, #prefix) == prefix then T.saved[k] = nil T.count = T.count - 1 end end
+  for C in pairs(Player.captures) do
+    for k in pairs(C.saved) do if k:sub(1, #prefix) == prefix then C.saved[k] = nil C.count = C.count - 1 end end
   end
 end
 
 function Player.toggle_temp()
-  local T = Player.temp
-  if not T then
-    Player.temp = { saved = {}, macros = {}, count = 0 }
+  if not Player.temp then
+    Player.temp = new_capture()
   else
+    local T = Player.temp
     Player.temp = nil
-    for _, s in pairs(T.saved) do
-      local d = Player.devices[s.id]
-      if d and s.val then send_cc(d, s.ch, s.cc, s.val) end
-    end
-    for id, v in pairs(T.macros) do Player.macro_value[id] = v or nil end
-    Player.feedback_slots()
+    give_back(T)
   end
   Player.feedback({ action = "temp" }, Player.temp and 127 or 0)
   Player.on_change()
@@ -750,6 +766,37 @@ local function section_by_id(song, id)
   for k, s in ipairs(song.sections) do if s.id == id then return k end end
 end
 
+-- what a ramp moves and norns has neither sent nor seen goes back to the ramp's start
+local function seed_capture(C, song, i, lanes)
+  local function seed(d, track, cc, v)
+    local ch = track_channel(d, tonumber(track) or 1)
+    local key = d.id .. "|" .. ch .. "|" .. cc
+    if not C.saved[key] then
+      C.saved[key] = { id = d.id, ch = ch, cc = cc, val = Player.known[key] or util.clamp(math.floor(v + 0.5), 0, 127) }
+      C.count = C.count + 1
+    end
+  end
+  for _, lane in ipairs(lanes) do
+    local from = tonumber(lane.from) or 0
+    if lane.macro then
+      local m = Player.find_macro(song, i, lane.macro)
+      if m then
+        if C.macros[m.id] == nil then C.macros[m.id] = Player.macro_value[m.id] or from end
+        for _, tg in ipairs(m.targets or {}) do
+          local d = Player.devices[tg.device]
+          local cc = d and param_cc(d, tg.param)
+          local lo, hi = tonumber(tg.min) or 0, tonumber(tg.max) or 127
+          if cc then seed(d, tg.track, cc, lo + (hi - lo) * from / 127) end
+        end
+      end
+    else
+      local d = Player.devices[lane.device]
+      local cc = d and param_cc(d, lane.param)
+      if cc then seed(d, lane.track, cc, from) end
+    end
+  end
+end
+
 function Player.start_buildup(i)
   local song = Player.song
   local b = song and song.sections[i].buildup
@@ -758,13 +805,16 @@ function Player.start_buildup(i)
   local bars = tonumber(b.bars) or 8
   local start = math.floor(clock.get_beats() / 4 + 0.5) * 4   -- it landed on a bar
   local B = { section = i, song = song, start = start, stop_at = start + bars * 4, bars = bars,
-              stop_bars = tonumber(b.stop) or 0, phase = "ramp" }
+              stop_bars = tonumber(b.stop) or 0, phase = "ramp", capture = new_capture() }
   Player.buildup = B
   local lanes = b.lanes or {}
   local target = b.target and section_by_id(song, b.target)
+  seed_capture(B.capture, song, i, lanes)
+  -- the drop: everything the build-up moved (its ramps, and knobs turned meanwhile) goes
+  -- back to the value it had before; the drop's own settings come right after
   local function reset()
-    if b.reset == false then return end
-    for _, lane in ipairs(lanes) do lane_send(song, i, lane, tonumber(lane.from) or 0) end
+    if not Player.captures[B.capture] then return end
+    if b.reset == false then Player.captures[B.capture] = nil else give_back(B.capture) end
   end
 
   -- the ramp
@@ -826,6 +876,7 @@ end
 function Player.resume()
   local B = Player.buildup
   Player.buildup, Player.hold = nil, false
+  if B then Player.captures[B.capture] = nil end
   if B and B.phase == "stop" then
     local m = master_device()
     if m then m.midi:start() end
@@ -838,6 +889,7 @@ end
 function Player.abort_buildup()
   local B = Player.buildup
   if not B then return end
+  Player.captures[B.capture] = nil
   if B.phase == "stop" then Player.resume() else Player.buildup = nil end
   Player.on_change()
 end
@@ -1003,7 +1055,11 @@ function Player.launch(i, opts)
   Player.refresh()
   local song = Player.song
   if not song or not song.sections[i] then return end
-  if not opts.buildup then Player.abort_buildup() end
+  if not opts.buildup then
+    Player.abort_buildup()
+    -- a drop that never landed (cancelled) leaves nothing to give back
+    for C in pairs(Player.captures) do if C ~= Player.temp then Player.captures[C] = nil end end
+  end
   Player.transition = nil
   local states = {}
   for _, id in ipairs(song_devices(song)) do states[id] = Player.section_state(song, i, id) end
