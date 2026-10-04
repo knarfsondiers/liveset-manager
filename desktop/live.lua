@@ -82,10 +82,24 @@ function ACT.macro(k, v)
   end
 end
 function ACT.projects() end   -- the state lists them anyway
+-- from a song page of the editor: that song on the Live page (loaded first if another
+-- Liveset plays); never in the middle of a transition
+function ACT.open(c, n, id)
+  if Player.transition then return end
+  if not (Player.key and Player.key.category == c and Player.key.name == n) then
+    if not Player.load_project(c, n) then return end
+  else
+    Player.refresh()
+  end
+  if Player.song and Player.song.id == id then return end
+  for i, s in ipairs(Player.project.songs) do
+    if s.id == id then return Player.select_song(i) end
+  end
+end
 
-function Live.act(name, a, b)
+function Live.act(name, ...)
   local f = ACT[name]
-  if f then f(a, b) end
+  if f then f(...) end
 end
 
 -- ---------- state for the page ----------
@@ -112,7 +126,7 @@ function Live.state()
   if Player.project then
     st.songs = {}
     for i, s in ipairs(Player.project.songs) do
-      st.songs[i] = { title = s.title, bpm = s.bpm, camelot = s.camelot }
+      st.songs[i] = { id = s.id, title = s.title, bpm = s.bpm, camelot = s.camelot }
     end
     st.song = song_index()
   end

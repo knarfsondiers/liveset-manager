@@ -482,3 +482,4 @@ input.num { width: 64px; }
   .live-bar { top: 90px; }
 }
 .live-panel > .camelot { justify-self: start; }
+.live-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

@@ -43,6 +43,7 @@ const S = {
   dirty: false,
   timer: null,
   conflict: false,
+  live: false,          // the desktop app answers: Live page and its links
 };
 
 // ---------- i18n ----------
@@ -564,7 +565,14 @@ function viewSong(id) {
         CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, keyLabel(k))))),
   );
 
+  if (S.live) head.append(h("button", { class: "btn quiet", onclick: () => goLive(P.category, P.name, song.id) }, t("song.live")));
   mount(conflictBanner(), h("div", { class: "song" }, head, songBody(song)));
+}
+// desktop app: this song on the Live page (saved first)
+async function goLive(c, p, id) {
+  if (S.dirty) await flush();
+  try { await api("POST", "live", { action: "open", args: [c, p, id] }); } catch (e) { /* the Live page shows what plays */ }
+  location.hash = "#/live";
 }
 
 // a new track starts muted in every existing section: light it where it plays
@@ -1781,7 +1789,9 @@ function renderLive(st) {
       h("span", { class: "name" }, s.title), camelotTag(s.camelot), h("span", { class: "facts" }, s.bpm + " BPM"))))
       : h("p", { class: "empty" }, t("live.nosongs")));
 
-  const sections = h("section", { class: "plate live-col" }, h("h2", { class: "block-title" }, t("song.sections")),
+  const cur = st.songs && st.song && st.songs[st.song - 1];
+  const sections = h("section", { class: "plate live-col" }, h("div", { class: "live-col-head" }, h("h2", { class: "block-title" }, t("song.sections")),
+      cur && st.project ? h("a", { class: "btn quiet small", href: link.song(st.project.category, st.project.name, cur.id) }, t("live.edit")) : null),
     st.sections ? h("div", { class: "live-sections" }, st.sections.map((s, i) => h("button", {
       class: "live-sec" + (st.current === i + 1 ? " on" : "") + (st.armed === i + 1 ? " armed" : ""), onclick: () => liveAct("launch", i + 1) },
       h("span", { class: "idx" }, i + 1), h("span", { class: "name" }, s.name),
@@ -1891,7 +1901,7 @@ async function start() {
   } catch (e) { /* no devices file yet: editor still opens */ }
   try { S.categories = (await api("GET", "categories")).categories || {}; } catch (e) { /* none yet */ }
   // the desktop app plays the set itself: its Live page replaces the norns screen
-  try { await api("GET", "live"); document.getElementById("live-link").hidden = false; } catch (e) { /* on norns */ }
+  try { await api("GET", "live"); S.live = true; document.getElementById("live-link").hidden = false; } catch (e) { /* on norns */ }
   load();
 }
 start();
