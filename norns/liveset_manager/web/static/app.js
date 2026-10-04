@@ -49,7 +49,9 @@ const S = {
 // ---------- i18n ----------
 function t(key, vars) {
   const dict = window.I18N[S.lang] || window.I18N.en;
-  let s = dict[key] ?? window.I18N.en[key] ?? key;
+  // the desktop app has its own wording where norns would be wrong (key + ".desktop")
+  const desk = S.live ? dict[key + ".desktop"] ?? window.I18N.en[key + ".desktop"] : undefined;
+  let s = desk ?? dict[key] ?? window.I18N.en[key] ?? key;
   if (vars) for (const k in vars) s = s.replaceAll("{" + k + "}", vars[k]);
   return s;
 }
@@ -1877,10 +1879,11 @@ async function viewSettings() {
         h("select", { onchange: (e) => save({ mute_quantize: +e.target.value }) },
           QUANTIZE.map((b) => h("option", { value: b, selected: b === q0 }, t("settings.quantize." + b))))),
       h("p", { class: "hint", style: "margin:0" }, t("settings.quantize.help")),
-      h("label", { class: "field" }, h("span", {}, t("settings.web")),
+      // norns only: the desktop app serves this editor as long as it runs
+      S.live ? null : h("label", { class: "field" }, h("span", {}, t("settings.web")),
         h("select", { onchange: (e) => save({ web_editor: e.target.value }) },
           ["script", "always"].map((m) => h("option", { value: m, selected: m === (cur.web_editor || "script") }, t("settings.web." + m))))),
-      h("p", { class: "hint", style: "margin:0" }, t("settings.web.help")),
+      S.live ? null : h("p", { class: "hint", style: "margin:0" }, t("settings.web.help")),
     ),
   );
 }
