@@ -21,7 +21,7 @@ Il tourne sur **norns** (script + éditeur web servi par le norns) ou sur un **o
 5. [Profils de machines](devices.md) — décrire un instrument, import midi.guide, exemple de réglages
 6. [Contrôleurs](controllers.md) — boutons et potards, préréglages, apprentissage
 7. [App de bureau](desktop.md) — Liveset Manager sans norns
-8. [Données et sauvegardes](data.md) — où tout est rangé
+8. [Données et sauvegardes](data.md) — où tout est rangé, export et import
 9. [Dépannage](troubleshooting.md)
 
 ## En une image

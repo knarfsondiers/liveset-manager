@@ -21,7 +21,7 @@ Windows, Linux) with the same player and editor.
 5. [Device profiles](devices.md) — describing an instrument, midi.guide import, example setup
 6. [Controllers](controllers.md) — buttons and knobs, presets, learn and teach modes
 7. [Desktop app](desktop.md) — Liveset Manager without norns
-8. [Data and backups](data.md) — where everything is stored
+8. [Data and backups](data.md) — where everything is stored, export and import
 9. [Troubleshooting](troubleshooting.md)
 
 ## In one picture

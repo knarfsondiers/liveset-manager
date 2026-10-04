@@ -16,3 +16,23 @@ the desktop app, in the folder given in [Desktop app](desktop.md#data). Same lay
 
 The JSON files are readable, but edit them with the editor: it keeps a revision number and
 refuses a save made from an outdated copy.
+
+## Export and import
+
+To move Livesets between norns and the desktop app (or between two computers), use
+**Export** on the Livesets page: on one Liveset, or **Export all** on a set of Liveset
+machines. The file (`<name>.liveset.json`) carries the machines (devices, order, clock
+role), the profiles of the devices the Livesets use, and the Livesets. Macro presets,
+settings and the controller mapping stay where they are.
+
+On the other side, **Import…** shows what the file brings before anything changes:
+
+- **Into the Liveset machines**: keep the name or type another one, e.g. to put the
+  Livesets with machines that already exist here.
+- **Device profiles**: a profile missing here is added. One that differs from the one here
+  is kept as it is by default (it matches the devices plugged here); you can replace it, or
+  add the file's under another short name (the Livesets are then pointed at it). The
+  dialog lists the parameters the Livesets use that the profile here lacks.
+- **Machines already set up here** with other devices: kept by default, or replaced.
+- **Livesets already here**: added as a copy (`name (2)`) by default, replaced (a backup is
+  kept in `.backups/`), or left out.

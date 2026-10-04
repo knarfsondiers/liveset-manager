@@ -423,6 +423,10 @@ input.num { width: 64px; }
 .section-del:hover, .section-del:focus-visible { color: var(--danger); border-color: var(--danger); }
 .dlg.confirm { max-width: 460px; }
 .dlg.confirm p { margin: 0; line-height: 1.45; }
+.dlg.import { max-width: 560px; }
+.dlg.import .rows li { flex-wrap: wrap; }
+.dlg.import .rows .hint { flex-basis: 100%; margin: 0; }
+.rows .facts.warn-text { color: var(--danger); }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 /* live page (desktop app): the norns screen on a computer */

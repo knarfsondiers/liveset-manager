@@ -382,12 +382,14 @@ async function viewProjects() {
     h("div", { class: "group-head" },
       h("h2", { class: "group-title" }, c),
       h("span", { class: "facts" }, categoryDevices(c).map((u) => u.id).join(" · ") || t("category.nodevices")),
-      h("a", { class: "btn quiet small", href: link.category(c) }, t("category.machines"))),
+      h("a", { class: "btn quiet small", href: link.category(c) }, t("category.machines")),
+      h("button", { class: "btn quiet small", title: t("export.group.hint"), onclick: () => exportFile(c) }, t("export.group"))),
     h("ul", { class: "rows plate" }, list.filter((p) => p.category === c).map((p) => h("li", {},
       h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
       h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })),
       h("button", { class: "btn quiet small", onclick: () => act("rename", p) }, t("projects.rename")),
       h("button", { class: "btn quiet small", onclick: () => act("duplicate", p) }, t("projects.duplicate")),
+      h("button", { class: "btn quiet small", onclick: () => exportFile(p.category, p.name) }, t("export.one")),
       h("button", { class: "btn quiet small danger", onclick: () => act("delete", p) }, t("projects.delete")),
     )))));
 
@@ -399,7 +401,91 @@ async function viewProjects() {
       h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))),
       catInput, nameInput, h("button", { class: "btn primary", type: "submit" }, t("projects.create"))),
     msg,
+    h("div", { class: "inline-form" }, h("button", { class: "btn", onclick: pickImport }, t("import.button")),
+      h("span", { class: "hint" }, t("import.hint"))),
   );
+}
+
+// ---------- export / import ----------
+// one file per set of Liveset machines: its setup, its devices' profiles, one or all of
+// its Livesets; imported on norns or in the desktop app, it rebuilds the same set
+async function exportFile(category, name) {
+  try {
+    const b = await api("GET", "export?c=" + encodeURIComponent(category) + (name ? "&p=" + encodeURIComponent(name) : ""));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], { type: "application/json" }));
+    const a = h("a", { href: url, download: (name || category) + ".liveset.json" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { alert(errText(e)); }
+}
+function pickImport() {
+  const input = h("input", { type: "file", accept: ".json,application/json", onchange: async () => {
+    const f = input.files[0];
+    if (!f) return;
+    let b;
+    try { b = JSON.parse(await f.text()); } catch (e) { return alert(t("error.bad_export")); }
+    importDialog(b, b && b.machines);
+  } });
+  input.click();
+}
+async function importDialog(b, target) {
+  let plan, cats = [];
+  try {
+    plan = await api("POST", "import/check", { export: b, target });
+    cats = [...new Set([...Object.keys(S.categories), ...(await api("GET", "projects")).map((p) => p.category)])];
+  } catch (e) { return alert(errText(e)); }
+  // by default nothing already here changes: profiles kept, Livesets added as copies
+  const choice = { devices: {}, livesets: {}, setup: "keep" };
+  const msg = h("p", { class: "warn", hidden: true });
+  const sel = (value, options, onChange) => h("select", { onchange: (e) => onChange(e.target.value) },
+    options.map(([v, label]) => h("option", { value: v, selected: v === value }, label)));
+  const devRow = (d) => {
+    if (d.state !== "differs") return h("li", {}, h("strong", {}, d.id), " ", d.name, " ", h("span", { class: "facts" }, t("import.dev." + d.state)));
+    choice.devices[d.id] = "keep";
+    const newId = h("input", { type: "text", size: 8, maxlength: 8, value: d.id + "2", hidden: true,
+      oninput: (e) => { choice.devices[d.id] = "as:" + e.target.value.trim(); } });
+    return h("li", {}, h("strong", {}, d.id), " ", d.name, " ", h("span", { class: "facts warn-text" }, t("import.dev.differs")),
+      sel("keep", [["keep", t("import.dev.keep")], ["replace", t("import.dev.replace")], ["as", t("import.dev.as")]], (v) => {
+        newId.hidden = v !== "as";
+        choice.devices[d.id] = v === "as" ? "as:" + newId.value.trim() : v;
+      }), newId,
+      d.missing.length ? h("p", { class: "hint" }, t("import.dev.missing", { params: d.missing.join(", ") })) : null,
+      d.used_by.length ? h("p", { class: "hint" }, t("import.dev.used", { where: d.used_by.join(", ") })) : null);
+  };
+  const lsRow = (l) => {
+    if (!l.exists) return h("li", {}, l.name, " ", h("span", { class: "facts" }, t("import.ls.new", { n: l.songs })));
+    choice.livesets[l.name] = "copy";
+    return h("li", {}, l.name, " ", h("span", { class: "facts warn-text" }, t("import.ls.exists")),
+      sel("copy", [["copy", t("import.ls.copy", { name: l.free })], ["replace", t("import.ls.replace")], ["skip", t("import.ls.skip")]],
+        (v) => { choice.livesets[l.name] = v; }));
+  };
+  async function go(ev, close) {
+    ev.preventDefault();
+    try {
+      const r = await api("POST", "import", { export: b, target: plan.target, ...choice });
+      const d = await api("GET", "devices");
+      S.devices = d.devices || {}; S.deviceOrder = d.order || Object.keys(S.devices);
+      S.categories = (await api("GET", "categories")).categories || {};
+      close();
+      viewProjects();
+      if (!r.livesets.length) alert(t("import.nothing"));
+    } catch (e) { msg.hidden = false; msg.textContent = errText(e); }
+  }
+  openDialog((close) => h("form", { class: "dlg import", method: "dialog", onsubmit: (e) => go(e, close) },
+    h("h2", {}, t("import.title")),
+    h("label", { class: "field" }, h("span", {}, t("import.target")),
+      h("input", { type: "text", value: plan.target, list: "import-cats",
+        onchange: (e) => { const v = e.target.value.trim(); if (v && v !== plan.target) importDialog(b, v); } }),
+      h("datalist", { id: "import-cats" }, cats.map((c) => h("option", { value: c })))),
+    plan.setup === "differs" ? h("div", { class: "field" },
+      h("span", {}, t("import.setup.differs", { here: plan.local_setup.join(" · "), there: b.setup.devices.map((u) => u.id).join(" · ") })),
+      sel("keep", [["keep", t("import.setup.keep")], ["replace", t("import.setup.replace")]], (v) => { choice.setup = v; })) : null,
+    h("div", { class: "field" }, h("span", {}, t("import.devices")), h("ul", { class: "rows plate" }, plan.devices.map(devRow))),
+    h("div", { class: "field" }, h("span", {}, t("import.livesets")), h("ul", { class: "rows plate" }, plan.livesets.map(lsRow))),
+    msg,
+    h("div", { class: "dlg-actions" },
+      h("button", { class: "btn", type: "button", onclick: close }, t("btn.cancel")),
+      h("button", { class: "btn primary", type: "submit", autofocus: true }, t("import.go")))));
 }
 
 // ---------- view: project ----------

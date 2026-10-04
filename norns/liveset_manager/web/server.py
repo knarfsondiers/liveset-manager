@@ -185,6 +185,220 @@ def empty_project(category, name):
             "tempo_range": 6, "songs": []}
 
 
+# ---------- export / import ----------
+# An export file carries one set of Liveset machines: its setup, the profiles of its
+# devices, and one or all of its Livesets; importing it elsewhere (norns <-> desktop)
+# rebuilds the same set. Macro presets, settings and controllers stay where they are.
+EXPORT_FORMAT = "liveset-manager"
+
+
+def walk_devices(obj, ids=None, found=None):
+    """Device ids a Liveset names ("device" fields, keys of "patterns"); with ids, renames
+    them in place."""
+    if isinstance(obj, list):
+        for x in obj:
+            walk_devices(x, ids, found)
+    elif isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            if k == "device" and isinstance(v, str):
+                if found is not None:
+                    found.add(v)
+                if ids and v in ids:
+                    obj[k] = ids[v]
+            elif k == "patterns" and isinstance(v, dict):
+                if found is not None:
+                    found.update(v)
+                if ids:
+                    obj[k] = {ids.get(d, d): x for d, x in v.items()}
+            else:
+                walk_devices(v, ids, found)
+
+
+def used_params(project):
+    """Device id -> parameter names the Liveset uses (settings, macros, ramps)."""
+    out = {}
+    def walk(obj, tracks):
+        if isinstance(obj, list):
+            for x in obj:
+                walk(x, tracks)
+        elif isinstance(obj, dict):
+            if isinstance(obj.get("param"), str):
+                d = obj.get("device") or tracks.get(obj.get("track"))
+                if isinstance(d, str):
+                    out.setdefault(d, set()).add(obj["param"])
+            for v in obj.values():
+                walk(v, tracks)
+    for song in project.get("songs", []):
+        walk(song, {t.get("id"): t.get("device") for t in song.get("tracks", [])})
+    walk(project.get("macros", []), {})
+    return out
+
+
+def read_library():
+    path = os.path.join(DATA, "devices.json")
+    lib = read_json(path) if os.path.exists(path) else {"version": 1, "order": [], "devices": {}}
+    lib.setdefault("devices", {})
+    lib.setdefault("order", list(lib["devices"]))
+    return lib
+
+
+def read_categories():
+    path = os.path.join(DATA, "categories.json")
+    c = read_json(path) if os.path.exists(path) else {"version": 1, "categories": {}}
+    c.setdefault("categories", {})
+    return c
+
+
+def build_export(category, name=None):
+    check_name(category)
+    names = [p["name"] for p in list_projects() if p["category"] == category]
+    if name is not None:
+        if name not in names:
+            raise ApiError(404, "project_not_found")
+        names = [name]
+    lib, cats = read_library(), read_categories()["categories"]
+    if not names and category not in cats:
+        raise ApiError(404, "category_not_found")
+    projects = [read_json(project_path(category, n)) for n in names]
+    # a category never set plays with the whole library, as on norns
+    setup = cats.get(category) or {"devices": [{"id": i, "clock": lib["devices"][i].get("clock", "none")}
+                                                for i in lib["order"] if i in lib["devices"]]}
+    wanted = {u["id"] for u in setup["devices"]}
+    for p in projects:
+        walk_devices(p, found=wanted)
+    order = [i for i in lib["order"] if i in wanted and i in lib["devices"]]
+    for p in projects:
+        p.pop("rev", None)
+    return {"format": EXPORT_FORMAT, "version": 1, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "machines": category, "setup": setup, "order": order,
+            "devices": {i: lib["devices"][i] for i in order}, "livesets": projects}
+
+
+def check_export(b):
+    if not isinstance(b, dict) or b.get("format") != EXPORT_FORMAT:
+        raise ApiError(400, "bad_export")
+    if not isinstance(b.get("version"), int) or b["version"] > 1:
+        raise ApiError(400, "export_too_new")
+    check_name(b.get("machines"))
+    check_devices({"devices": b.get("devices"), "order": b.get("order")})
+    check_categories({"categories": {b["machines"]: b.get("setup")}})
+    if not isinstance(b.get("livesets"), list):
+        raise ApiError(400, "bad_export")
+    for p in b["livesets"]:
+        if not isinstance(p, dict) or not isinstance(p.get("songs"), list):
+            raise ApiError(400, "bad_export")
+        check_name(p.get("name"))
+    return b
+
+
+def has_projects(category):
+    return any(p["category"] == category for p in list_projects())
+
+
+def free_name(category, name):
+    """name, or "name (2)", "name (3)"... not taken on these machines."""
+    n, out = 2, name
+    while os.path.exists(project_path(category, out)):
+        out = "%s (%d)" % (name, n)
+        n += 1
+    return out
+
+
+def import_plan(b, target):
+    """What an import would do: each device new / same / different from the library,
+    the setup, the Livesets that already exist."""
+    check_name(target)
+    lib, cats = read_library(), read_categories()["categories"]
+    params = {}
+    for p in b["livesets"]:
+        for d, names in used_params(p).items():
+            params.setdefault(d, set()).update(names)
+    usage = device_usage()
+    devices = []
+    for i in b["order"]:
+        mine, theirs = lib["devices"].get(i), b["devices"][i]
+        state = "new" if mine is None else ("same" if mine == theirs else "differs")
+        # what the local profile would lack if it is kept
+        missing = sorted(n for n in params.get(i, ()) if n not in (mine or {}).get("params", {}))
+        devices.append({"id": i, "name": theirs.get("name", ""), "local_name": (mine or {}).get("name"),
+                        "state": state, "missing": missing if state == "differs" else [],
+                        "used_by": usage.get(i, []) if state == "differs" else []})
+    mine = cats.get(target)
+    if mine is None and has_projects(target):   # never set: the whole library
+        mine = {"devices": [{"id": i} for i in lib["order"]]}
+    setup = "new" if mine is None else ("same" if mine.get("devices") == b["setup"]["devices"] else "differs")
+    livesets = [{"name": p["name"], "songs": len(p["songs"]),
+                 "exists": os.path.exists(project_path(target, p["name"])),
+                 "free": free_name(target, p["name"])} for p in b["livesets"]]
+    return {"machines": b["machines"], "target": target, "setup": setup,
+            "local_setup": [u["id"] for u in mine["devices"]] if mine else None,
+            "devices": devices, "livesets": livesets, "library": list(lib["devices"])}
+
+
+def do_import(b, target, choices):
+    with lock:
+        return _import(b, target, choices)
+
+
+def _import(b, target, choices):
+    """choices: devices {id: "keep" | "replace" | "as:<new id>"}, setup "keep" | "replace",
+    livesets {name: "replace" | "copy" | "skip"} (a Liveset that does not exist is added)."""
+    check_name(target)
+    lib, cats = read_library(), read_categories()
+    renames, dev_choice = {}, choices.get("devices") or {}
+    for i in b["order"]:
+        c = dev_choice.get(i, "keep")
+        if c.startswith("as:"):
+            new = c[3:]
+            if not VALID_ID.match(new) or new in lib["devices"] or new in renames.values():
+                raise ApiError(400, "invalid_device_id")
+            renames[i] = new
+        elif c not in ("keep", "replace"):
+            raise ApiError(400, "bad_export")
+    changed_lib = False
+    for i in b["order"]:
+        nid = renames.get(i, i)
+        if i in renames or nid not in lib["devices"] or dev_choice.get(i) == "replace":
+            if nid not in lib["devices"]:
+                lib["order"].append(nid)
+            lib["devices"][nid] = b["devices"][i]
+            changed_lib = True
+    setup = {"devices": [dict(u, id=renames.get(u["id"], u["id"])) for u in b["setup"]["devices"]]}
+    changed_cats = choices.get("setup") == "replace" or (target not in cats["categories"] and not has_projects(target))
+    if changed_cats:
+        cats["categories"][target] = setup
+        check_categories(cats)
+    done = []
+    if changed_lib:
+        path = os.path.join(DATA, "devices.json")
+        backup_file(path, "devices")
+        write_json(path, check_devices(lib))
+    if changed_cats:
+        path = os.path.join(DATA, "categories.json")
+        backup_file(path, "categories")
+        write_json(path, cats)
+    for p in b["livesets"]:
+        p = json.loads(json.dumps(p))
+        walk_devices(p, renames)
+        name, rev = p["name"], 0
+        path = project_path(target, name)
+        if os.path.exists(path):
+            c = (choices.get("livesets") or {}).get(name, "copy")
+            if c == "skip":
+                continue
+            if c == "copy":
+                name = free_name(target, name)
+                path = project_path(target, name)
+            else:
+                # a newer rev: an editor still open on the old one gets a conflict
+                rev = read_json(path).get("rev", 0) + 1
+                backup(path, target, name)
+        p["category"], p["name"], p["rev"] = target, name, rev
+        write_json(path, p)
+        done.append(name)
+    return {"livesets": done, "devices": renames}
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = "liveset-web/1"
 
@@ -209,7 +423,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 5_000_000:
+        if n > 20_000_000:
             raise ApiError(413, "too_large")
         try:
             return json.loads(self.rfile.read(n).decode("utf-8") or "{}")
@@ -378,6 +592,20 @@ class Handler(SimpleHTTPRequestHandler):
             os.makedirs(folder, exist_ok=True)
             os.replace(src, os.path.join(folder, "%s-%s.json" % (d["name"], time.strftime("%Y%m%d-%H%M%S"))))
         return 200, {"ok": True}
+
+
+    def get_export(self, q):
+        return 200, build_export(q.get("c"), q.get("p"))
+
+    def post_import_check(self, q):
+        d = self.body()
+        b = check_export(d.get("export"))
+        return 200, import_plan(b, d.get("target") or b["machines"])
+
+    def post_import(self, q):
+        d = self.body()
+        b = check_export(d.get("export"))
+        return 200, do_import(b, d.get("target") or b["machines"], d)
 
 
 def main():

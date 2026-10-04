@@ -17,3 +17,24 @@ Même organisation :
 
 Les fichiers JSON sont lisibles, mais modifiez-les avec l'éditeur : il tient un numéro de
 révision et refuse un enregistrement fait depuis une copie périmée.
+
+## Exporter et importer
+
+Pour passer des Livesets du norns à l'app de bureau et inversement (ou d'un ordinateur à un
+autre), utilisez **Exporter** sur la page Livesets : sur un Liveset, ou **Tout exporter** sur
+des machines du liveset. Le fichier (`<nom>.liveset.json`) contient les machines (appareils,
+ordre, rôle d'horloge), les profils des machines utilisées par les Livesets, et les Livesets.
+Les préréglages de macros, les réglages et l'affectation des contrôleurs restent sur place.
+
+De l'autre côté, **Importer…** montre ce qu'apporte le fichier avant de rien changer :
+
+- **Dans les machines du liveset** : gardez le nom ou tapez-en un autre, par exemple pour
+  ranger les Livesets avec des machines qui existent déjà ici.
+- **Profils des machines** : un profil absent ici est ajouté. Un profil qui diffère de celui
+  d'ici est gardé tel quel par défaut (il correspond aux machines branchées ici) ; vous pouvez
+  le remplacer, ou ajouter celui du fichier sous un autre nom court (les Livesets pointent
+  alors dessus). La fenêtre liste les paramètres utilisés par les Livesets qui manquent au
+  profil d'ici.
+- **Machines déjà réglées ici** avec d'autres appareils : gardées par défaut, ou remplacées.
+- **Livesets déjà présents** : ajoutés en copie (`nom (2)`) par défaut, remplacés (une copie
+  de secours reste dans `.backups/`), ou laissés de côté.
