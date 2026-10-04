@@ -46,6 +46,13 @@ function Live.init(shim)
   if c then Player.load_project(c, n) end
 end
 
+-- edits saved in the editor (sections, songs): norns re-reads the project on E1, the
+-- desktop every second; not in the middle of a transition or a build-up, which re-read it
+-- themselves when they start
+function Live.poll()
+  if not (Player.transition or Player.buildup) then Player.refresh() end
+end
+
 -- ---------- actions from the Live page ----------
 local ACT = {}
 function ACT.load(c, n) Player.load_project(c, n) end

@@ -195,7 +195,7 @@ class Engine:
         shim.ports(self.port_lines())
         live = self.lua.execute('return dofile(...)', os.path.join(HERE, "live.lua"))
         live.init(shim)
-        last_ports, last_snap = time.perf_counter(), 0
+        last_ports, last_snap, last_poll = time.perf_counter(), 0, 0
         while True:
             try:
                 while True:
@@ -219,6 +219,9 @@ class Engine:
                 if self.refresh_ports():
                     shim.ports(self.port_lines())
                     self.lua.globals().midi.add()
+            if now - last_poll > 1:
+                last_poll = now
+                live.poll()
             if now - last_snap > 0.05:
                 last_snap = now
                 st = to_py(live.state())
