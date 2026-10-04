@@ -91,16 +91,20 @@ MACROS du norns, `P` marque une macro du Liveset et `S` une macro de section.
 
 ## TEMP
 
-Appuyez sur **TEMP**, puis tournez des potards sur vos machines : le norns retient la valeur
-qu'avait chaque paramètre juste avant votre premier geste. Réappuyez sur **TEMP** : tous les
-paramètres touchés reviennent d'un coup.
+Appuyez sur **TEMP**, puis tournez des potards ou coupez des pistes sur vos machines : le
+norns retient la valeur qu'avait chaque paramètre juste avant votre premier geste, et si chaque
+piste jouait. Réappuyez sur **TEMP** : tout ce que vous avez touché revient ensemble, sur la
+même grille que les mutes (mesure suivante par défaut, voir [Quand les choses tombent](#quand-les-choses-tombent) ; tout de suite quand les machines
+sont arrêtées).
 
 - Une valeur que le norns a envoyée (réglages de section, macros, montées) ou vue passer est
   exacte.
 - Sinon, la première valeur que voit le norns est déjà à un cran : il déduit le cran de votre
   geste suivant (70 puis 72 → c'était 68). Un seul cran tourné reste faux d'un cran.
-- Les mutes ne sont pas retenus. Un changement de pattern avec rechargement du kit oublie la
-  machine (son kit est revenu de toute façon).
+- Une piste coupée ou remise sur la machine revient dans l'autre sens (la machine doit
+  envoyer ses mutes : destination des mutes INT + EXT).
+- Un changement de pattern avec rechargement du kit oublie les paramètres de la machine (son
+  kit est revenu de toute façon), pas ses mutes.
 
 Vos machines doivent envoyer leurs CC quand vous tournez leurs potards (voir
 [Profils de machines](devices.md#exemple-elektron-digitakt-ii-et-digitone)).

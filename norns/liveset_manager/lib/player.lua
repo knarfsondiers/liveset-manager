@@ -641,15 +641,25 @@ local function remember(key, id, ch, cc, val)
   end
 end
 
--- sends back what a capture kept (and ends it)
-local function give_back(C)
+-- sends back what a capture kept (and ends it at once: nothing moved from now on is
+-- kept); on_grid: on the mutes' grid when the devices play
+local function give_back(C, on_grid)
   Player.captures[C] = nil
-  for _, s in pairs(C.saved) do
-    local d = Player.devices[s.id]
-    if d and s.val then send_cc(d, s.ch, s.cc, s.val) end
+  local function send()
+    for _, s in pairs(C.saved) do
+      local d = Player.devices[s.id]
+      if d and s.val then send_cc(d, s.ch, s.cc, s.val) end
+    end
+    for id, v in pairs(C.macros) do Player.macro_value[id] = v or nil end
+    Player.feedback_slots()
+    Player.on_change()
   end
-  for id, v in pairs(C.macros) do Player.macro_value[id] = v or nil end
-  Player.feedback_slots()
+  local q = Player.quantize()
+  if on_grid and Player.running and q > 0 then
+    clock.run(function() clock.sync(q, -LEAD) send() end)
+  else
+    send()
+  end
 end
 
 function Player.set_macro(m, v)
@@ -681,17 +691,29 @@ function Player.nudge_slot(k, delta)
 end
 
 -- ---------- TEMP ----------
--- TEMP on: the first move of every parameter is caught, with the value it had just
--- before. TEMP off: every parameter touched goes back to that value.
+-- TEMP on: the first move of every parameter (and every mute) is caught, with the value
+-- it had just before. TEMP off: everything touched goes back to that value, on the grid.
 -- The value before is known when norns sent it (section settings, macros, build-ups)
 -- or saw it move earlier. Otherwise the first value seen is already one turn step
 -- away: the step is guessed from the next value (same speed, other way round).
 
 function Player.on_device_cc(id, ch, cc, val)
   local d = Player.devices[id]
-  if d.mute and d.mute.mode == "cc" and cc == d.mute.cc then return end   -- a mute is not a parameter
   local key = id .. "|" .. ch .. "|" .. cc
   local before = Player.known[key]
+  if d.mute and d.mute.mode == "cc" and cc == d.mute.cc then
+    -- a track muted or brought back on the device: no step to guess, it was the other way
+    if before == nil then before = (val == d.mute.unmuted) and d.mute.muted or d.mute.unmuted end
+    for C in pairs(Player.captures) do
+      if not C.saved[key] then
+        C.saved[key] = { id = id, ch = ch, cc = cc, val = before }
+        C.count = C.count + 1
+        Player.on_change()
+      end
+    end
+    Player.known[key] = val
+    return
+  end
   for C in pairs(Player.captures) do
     local s = C.saved[key]
     if not s then
@@ -709,10 +731,13 @@ end
 -- a device reloaded its kit: what was known of it no longer holds, and TEMP has
 -- nothing left to bring back on it
 function Player.forget(id)
-  local prefix = id .. "|"
-  for k in pairs(Player.known) do if k:sub(1, #prefix) == prefix then Player.known[k] = nil end end
+  local prefix, d = id .. "|", Player.devices[id]
+  -- its global mutes survive the switch: those are still known, and still kept
+  local mute = d and d.mute and d.mute.mode == "cc" and ("|" .. d.mute.cc)
+  local function gone(k) return k:sub(1, #prefix) == prefix and not (mute and k:sub(-#mute) == mute) end
+  for k in pairs(Player.known) do if gone(k) then Player.known[k] = nil end end
   for C in pairs(Player.captures) do
-    for k in pairs(C.saved) do if k:sub(1, #prefix) == prefix then C.saved[k] = nil C.count = C.count - 1 end end
+    for k in pairs(C.saved) do if gone(k) then C.saved[k] = nil C.count = C.count - 1 end end
   end
 end
 
@@ -722,7 +747,7 @@ function Player.toggle_temp()
   else
     local T = Player.temp
     Player.temp = nil
-    give_back(T)
+    give_back(T, true)
   end
   Player.feedback({ action = "temp" }, Player.temp and 127 or 0)
   Player.on_change()

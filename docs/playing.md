@@ -86,15 +86,19 @@ each slot when the section changes. On the norns MACROS page, `P` marks a Livese
 
 ## TEMP
 
-Press **TEMP**, then turn knobs on your devices: norns catches the value each parameter
-had just before your first move. Press **TEMP** again: every parameter you touched comes
-back at once.
+Press **TEMP**, then turn knobs or mute tracks on your devices: norns catches the value
+each parameter had just before your first move, and whether each track played. Press
+**TEMP** again: everything you touched comes back together, on the same grid as the mutes
+(next bar by default, see [When things land](#when-things-land); at once when the devices
+are stopped).
 
 - A value norns sent (section settings, macros, build-ups) or saw earlier is exact.
 - Otherwise, the first value norns sees is already one turn step away: it guesses the step
   from your next move (70 then 72 → it was 68). A single one-step move stays one step off.
-- Mutes are not caught. A pattern change with a kit reload forgets that device (its kit is
-  back anyway).
+- A track muted or brought back on the device comes back the other way (norns needs the
+  device to send its mutes: mute destination INT + EXT).
+- A pattern change with a kit reload forgets that device's parameters (its kit is back
+  anyway), not its mutes.
 
 Your devices must send their CCs when you turn their knobs (see
 [Device profiles](devices.md#example-elektron-digitakt-ii-and-digitone)).
