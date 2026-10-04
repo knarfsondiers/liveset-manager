@@ -48,6 +48,11 @@ It is off by default: while it is on, any device on the network can play the set
 
 Keys: **Space** = next step (or force a waiting step), **Escape** = cancel.
 
+**Edit this song** (above the sections) opens the song playing in the editor; on a song
+page, **Live page** comes back with that song selected (saved first, its Liveset loaded if
+another one plays; nothing changes during a transition). Edits saved in the editor show on
+the Live page within a second.
+
 ## Data
 
 `~/Library/Application Support/Liveset Manager/liveset/` (macOS),

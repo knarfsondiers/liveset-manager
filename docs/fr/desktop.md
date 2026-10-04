@@ -50,6 +50,11 @@ piloter le set.
 
 Touches : **Espace** = étape suivante (ou forcer une étape en attente), **Échap** = annuler.
 
+**Éditer ce morceau** (au-dessus des sections) ouvre le morceau en cours dans l'éditeur ; sur
+la page d'un morceau, **Page Live** revient avec ce morceau sélectionné (enregistré d'abord, son
+Liveset chargé si un autre joue ; rien ne change pendant une transition). Les modifications
+enregistrées dans l'éditeur arrivent sur la page Live en une seconde.
+
 ## Données
 
 `~/Library/Application Support/Liveset Manager/liveset/` (macOS),
