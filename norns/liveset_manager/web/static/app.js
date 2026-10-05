@@ -279,6 +279,7 @@ const link = { category: (c) => "#/c/" + encodeURIComponent(c),
                project: (c, p) => "#/p/" + encodeURIComponent(c) + "/" + encodeURIComponent(p),
                song: (c, p, id) => link.project(c, p) + "/s/" + id,
                macros: (c, p) => link.project(c, p) + "/m",
+               songMacros: (c, p, song) => link.song(c, p, song) + "/m",
                secMacros: (c, p, song, sec) => link.song(c, p, song) + "/m/" + sec };
 
 async function load() {
@@ -427,6 +428,7 @@ function projectDevices(p) {
   const macros = (ms) => (ms || []).forEach((m) => (m.targets || []).forEach((tg) => tg.device && out.add(tg.device)));
   macros(p.macros);
   for (const s of p.songs || []) {
+    macros(s.macros);
     for (const tr of s.tracks || []) out.add(tr.device);
     for (const x of s.sections || []) {
       macros(x.macros);
@@ -615,6 +617,96 @@ async function importDialog(b, target) {
 }
 
 // ---------- view: project ----------
+// ---------- one song, from one Liveset to another ----------
+// The file carries the song, the profiles of the devices it uses and its setup's devices.
+// The Liveset's macros it relies on come inside it as song macros, with the Liveset's
+// slots it inherits: the song plays the same in a Liveset that does not have them.
+const SONG_FORMAT = "liveset-manager-song";
+function songForExport(P, song) {
+  const out = JSON.parse(JSON.stringify(song));
+  out.macros = out.macros || []; out.slots = out.slots || {};
+  for (const [k, id] of Object.entries(P.slots || {})) if (out.slots[k] === undefined) out.slots[k] = id;
+  const own = new Set(out.macros.map((m) => m.id));
+  const refs = new Set(Object.values(out.slots));
+  for (const x of out.sections) {
+    Object.values(x.slots || {}).forEach((id) => refs.add(id));
+    ((x.buildup && x.buildup.lanes) || []).forEach((l) => l.macro && refs.add(l.macro));
+  }
+  for (const m of P.macros || []) if (refs.has(m.id) && !own.has(m.id)) out.macros.push(JSON.parse(JSON.stringify(m)));
+  return out;
+}
+function exportSong(song) {
+  const P = S.project;
+  const s = songForExport(P, song);
+  const used = [...projectDevices({ songs: [s], macros: [] })];
+  const b = { format: SONG_FORMAT, version: 1, exported: new Date().toISOString().slice(0, 19),
+    from: { setup: P.category, liveset: P.name }, setup: categoryDevices(P.category),
+    devices: Object.fromEntries(used.filter((id) => S.devices[id]).map((id) => [id, S.devices[id]])), song: s };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], { type: "application/json" }));
+  const a = h("a", { href: url, download: (song.title || "song").replace(/[\\/:*?"<>|]/g, "_") + ".song.json" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function pickSongImport() {
+  const input = h("input", { type: "file", accept: ".json,application/json", onchange: async () => {
+    const f = input.files[0];
+    if (!f) return;
+    let b;
+    try { b = JSON.parse(await f.text()); } catch (e) { return alert(t("error.bad_export")); }
+    if (!b || b.format !== SONG_FORMAT || !b.song || !Array.isArray(b.song.sections)) return alert(t("song.import.bad"));
+    songImportDialog(b);
+  } });
+  input.click();
+}
+const sameProfile = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function songImportDialog(b) {
+  const P = S.project;
+  const song = JSON.parse(JSON.stringify(b.song));
+  const titles = new Set(P.songs.map((x) => x.title));
+  let title = song.title || "?";
+  for (let n = 2; titles.has(title); n++) title = (song.title || "?") + " (" + n + ")";
+  const setup = categoryDevices(P.category).map((u) => u.id);
+  const used = [...projectDevices({ songs: [song], macros: [] })];
+  const rows = used.map((id) => {
+    const there = (b.devices || {})[id], here = S.devices[id];
+    const lib = !here ? (there ? "added" : "unknown") : !there ? "here" : sameProfile(here, there) ? "same" : "differs";
+    return { id, lib, inSetup: setup.includes(id), name: (here || there || {}).name || "" };
+  });
+  openDialog((close) => {
+    const name = h("input", { type: "text", value: title, required: true });
+    const msg = h("p", { class: "warn", hidden: true });
+    async function go(e) {
+      e.preventDefault();
+      const tt = name.value.trim(); if (!tt) return;
+      // profiles this library lacks come from the file
+      const add = rows.filter((r) => r.lib === "added");
+      if (add.length) {
+        for (const r of add) { S.devices[r.id] = b.devices[r.id]; if (!S.deviceOrder.includes(r.id)) S.deviceOrder.push(r.id); }
+        if (!(await saveLibrary())) return;
+      }
+      song.id = uid(); song.title = tt;
+      P.songs.push(song); touch(); close();
+      location.hash = link.song(P.category, P.name, song.id);
+    }
+    return h("form", { class: "dlg import", method: "dialog", onsubmit: go },
+      h("h2", {}, t("song.import.title")),
+      h("p", { class: "hint", style: "margin:0" }, t("song.import.from", { liveset: (b.from && b.from.liveset) || "?", setup: (b.from && b.from.setup) || "?",
+        sections: song.sections.length, macros: (song.macros || []).length })),
+      h("label", { class: "field" }, h("span", {}, t("song.import.name")), name),
+      h("div", { class: "field" }, h("span", {}, t("song.import.devices")),
+        rows.length ? h("ul", { class: "rows plate" }, rows.map((r) => h("li", {},
+          h("span", { class: "main-link" }, h("strong", {}, r.id), " ", r.name),
+          h("span", { class: "facts" + (r.lib === "differs" || r.lib === "unknown" ? " warn-text" : "") }, t("song.import.lib." + r.lib)),
+          r.inSetup ? null : h("span", { class: "facts warn-text" }, t("song.import.notinsetup")))))
+          : h("p", { class: "empty" }, t("category.nodevices"))),
+      rows.some((r) => !r.inSetup) ? h("p", { class: "hint" }, t("song.import.setuphint"), " ", h("a", { href: link.category(P.category), onclick: () => close() }, t("setup.edit"))) : null,
+      msg,
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn quiet", type: "button", onclick: () => close() }, t("btn.cancel")),
+        h("button", { class: "btn primary", type: "submit" }, t("song.import.go"))));
+  });
+}
+
 function viewProject() {
   const P = S.project;
   crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("setup.named", { name: P.category }), href: link.category(P.category) }, { label: P.name }]);
@@ -652,9 +744,11 @@ function viewProject() {
       h("span", { class: "facts" }, s.bpm + " BPM"),
       h("span", { class: "facts" }, t("project.sections", { n: s.sections.length })),
       h("button", { class: "btn small", onclick: () => dup(i) }, t("project.duplicate")),
+      h("button", { class: "btn quiet small", onclick: () => exportSong(s) }, t("export.one")),
       h("button", { class: "btn quiet small danger", onclick: () => del(i) }, t("project.delete")),
     ))) : h("p", { class: "empty plate" }, t("project.empty")),
-    h("form", { class: "inline-form", onsubmit: addSong }, title, h("button", { class: "btn primary", type: "submit" }, t("project.addsong"))),
+    h("form", { class: "inline-form", onsubmit: addSong }, title, h("button", { class: "btn primary", type: "submit" }, t("project.addsong")),
+      h("button", { class: "btn", type: "button", onclick: pickSongImport }, t("song.import.button"))),
     h("div", { class: "inline-form" }, h("a", { class: "btn", href: link.macros(P.category, P.name) },
       t("project.macros", { n: (P.macros || []).length })), h("span", { class: "hint" }, t("project.macros.hint"))),
     h("div", { class: "inline-form" }, h("label", { class: "readout" }, h("span", {}, t("project.tolerance")),
@@ -690,6 +784,10 @@ function viewSong(id) {
         CAMELOT.map((k) => h("option", { value: k, selected: k === song.camelot }, keyLabel(k))))),
   );
 
+  const nSongMacros = (song.macros || []).length, nSongSlots = Object.keys(song.slots || {}).length;
+  head.append(h("a", { class: "btn quiet" + (nSongMacros || nSongSlots ? " has scope-song" : ""), href: link.songMacros(P.category, P.name, song.id) },
+    t("song.macros", { n: nSongMacros })),
+    h("button", { class: "btn quiet", onclick: () => exportSong(song) }, t("song.export")));
   if (S.live) head.append(h("button", { class: "btn quiet", onclick: () => goLive(P.category, P.name, song.id) }, t("song.live")));
   mount(conflictBanner(), h("div", { class: "song" }, head, songBody(song)));
 }
@@ -1032,17 +1130,21 @@ function num127(obj, key, label, dflt) {
     onchange: (e) => { obj[key] = Math.max(0, Math.min(127, parseInt(e.target.value, 10) || 0)); e.target.value = obj[key]; touch(); } }));
 }
 
-// macros a section can use: its own, then the project's
-function macrosFor(sec) {
+// macros a section can use: its own, then its song's, then the project's. Without a
+// section, a song's (song given) then the project's.
+const songOf = (sec) => sec && S.project.songs.find((s) => s.sections.includes(sec));
+function macrosFor(sec, song) {
+  song = song || songOf(sec);
   return [...(sec ? (sec.macros || []).map((m) => ({ m, scope: "section" })) : []),
+          ...(song ? (song.macros || []).map((m) => ({ m, scope: "song" })) : []),
           ...(S.project.macros || []).map((m) => ({ m, scope: "project" }))];
 }
-function findMacro(sec, id) { const f = macrosFor(sec).find((x) => x.m.id === id); return f && f.m; }
-function macroScope(sec, id) { const f = macrosFor(sec).find((x) => x.m.id === id); return f && f.scope; }
-// macros to pick from, in two groups: this section's, then the project's
-function macroGroups(sec) {
-  const list = macrosFor(sec);
-  return ["section", "project"].map((sc) => {
+function findMacro(sec, id, song) { const f = macrosFor(sec, song).find((x) => x.m.id === id); return f && f.m; }
+function macroScope(sec, id, song) { const f = macrosFor(sec, song).find((x) => x.m.id === id); return f && f.scope; }
+// macros to pick from, grouped: this section's, the song's, then the project's
+function macroGroups(sec, song) {
+  const list = macrosFor(sec, song);
+  return ["section", "song", "project"].map((sc) => {
     const ms = list.filter((x) => x.scope === sc);
     return ms.length ? h("optgroup", { label: t("macro.group." + sc) }, ms.map(({ m }) => h("option", { value: m.id }, m.name || "?"))) : null;
   });
@@ -1082,7 +1184,7 @@ function buildupEditor(song, sec, redraw) {
     const choices = macrosOf(d);
     if (!choices.some(({ m }) => m.id === lane.macro)) choices.push({ m: findMacro(sec, lane.macro) || { id: lane.macro, name: "?" }, scope: macroScope(sec, lane.macro) || "project" });
     const src = h("select", { "aria-label": t("buildup.lane.macro"), onchange: (e) => { lane.macro = e.target.value; touch(); redraw(); } },
-      ["section", "project"].map((sc) => { const ms = choices.filter((x) => x.scope === sc);
+      ["section", "song", "project"].map((sc) => { const ms = choices.filter((x) => x.scope === sc);
         return ms.length ? h("optgroup", { label: t("macro.group." + sc) }, ms.map(({ m }) => h("option", { value: m.id, selected: m.id === lane.macro }, m.name || "?"))) : null; }));
     return h("div", { class: "lane" }, src, ...ends(lane, k));
   };
@@ -1141,50 +1243,57 @@ function addCopies(list, macros) {
   return ids;
 }
 
-// the macros page: the project's (no song), or a section's, which can override the
-// project's slots
+// the macros page: the project's, a song's, or a section's. Slots cascade: a song
+// overrides the project's slots it sets, a section the song's.
 async function viewMacros(songId, secId) {
   const P = S.project;
   P.macros = P.macros || []; P.slots = P.slots || {};
   const song = songId && P.songs.find((s) => s.id === songId);
-  const sec = song && song.sections.find((x) => x.id === secId);
-  if (songId && !sec) return mount(h("p", { class: "banner" }, t("song.notfound")));
-  const scope = sec || P;
+  const sec = song && secId && song.sections.find((x) => x.id === secId);
+  if ((songId && !song) || (secId && !sec)) return mount(h("p", { class: "banner" }, t("song.notfound")));
+  const level = sec ? "section" : song ? "song" : "project";
+  const scope = sec || song || P;
   scope.macros = scope.macros || []; scope.slots = scope.slots || {};
-  crumbs(sec ? [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) },
-                { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: sec.name + " · " + t("section.macros") }]
-             : [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) }, { label: t("macros.title") }]);
+  const projectCrumb = [{ label: t("nav.projects"), href: "#/" }, { label: P.name, href: link.project(P.category, P.name) }];
+  crumbs(level === "section" ? [...projectCrumb, { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: sec.name + " · " + t("section.macros") }]
+       : level === "song" ? [...projectCrumb, { label: song.title, href: link.song(P.category, P.name, song.id) }, { label: t("song.macros.crumb") }]
+       : [...projectCrumb, { label: t("macros.title") }]);
   if (!S.dirty && !S.conflict) setSave("saved");
   let presets = await loadPresets();
 
   const slotBox = h("div", { class: "slots" }), listBox = h("div", {}), presetBox = h("div", {}), takeBox = h("div", {});
-  const inherited = (k) => P.slots[k] ? findMacro(null, P.slots[k]) : null;
-  const effective = (k) => { const o = sec ? sec.slots[k] : undefined; return o === undefined ? inherited(k) : (o ? findMacro(sec, o) : null); };
+  const projectSlot = (k) => P.slots[k] ? findMacro(null, P.slots[k]) : null;
+  const songSlot = (k) => { const o = song.slots ? song.slots[k] : undefined; return o === undefined ? projectSlot(k) : (o ? findMacro(null, o, song) : null); };
+  // what the level above gives this slot
+  const inherited = (k) => level === "section" ? songSlot(k) : level === "song" ? projectSlot(k) : null;
+  const effective = (k) => { if (level === "project") return projectSlot(k); const o = scope.slots[k]; return o === undefined ? inherited(k) : (o ? findMacro(sec, o, song) : null); };
+  const scopeOf = (m) => { const f = macrosFor(sec, song).find((x) => x.m === m); return f ? f.scope : "project"; };
   const freeSlot = () => { for (let k = 1; k <= SLOTS; k++) if (!effective(String(k))) return String(k); };
   function drawAll() { drawSlots(); drawList(); drawPresets(); drawTake(); }
 
   function drawSlots() {
     fill(slotBox, Array.from({ length: SLOTS }, (_, i) => {
       const k = String(i + 1);
-      const own = sec ? sec.slots[k] : P.slots[k];
-      const inh = sec && inherited(k);
-      const value = sec ? (own === undefined ? "__inherit" : own) : (own || "");
+      const own = scope.slots[k];
+      const inh = inherited(k);
+      const value = level !== "project" ? (own === undefined ? "__inherit" : own) : (own || "");
       const opts = [];
-      if (sec) opts.push(h("option", { value: "__inherit" }, inh ? t("slot.inherit", { name: inh.name }) : t("slot.inherit.none")));
+      if (level !== "project") opts.push(h("option", { value: "__inherit" }, inh ? t("slot.inherit." + level, { name: inh.name }) : t("slot.inherit." + level + ".none")));
       opts.push(h("option", { value: "" }, t("slot.empty")));
-      opts.push(...macroGroups(sec).filter(Boolean));
+      opts.push(...macroGroups(sec, song).filter(Boolean));
       const select = h("select", { "aria-label": t("slot.n", { n: k }), onchange: (e) => {
         const v = e.target.value;
-        if (sec) { if (v === "__inherit") delete sec.slots[k]; else sec.slots[k] = v; }
+        if (level !== "project") { if (v === "__inherit") delete scope.slots[k]; else scope.slots[k] = v; }
         else if (v) P.slots[k] = v; else delete P.slots[k];
         touch(); drawSlots();
       } }, opts);
       select.value = value;
       const m = effective(k);
-      const sc = m && (sec && own !== undefined ? macroScope(sec, own) : "project");
-      return h("div", { class: "slot" + (m ? " set scope-" + sc : "") + (sec && own !== undefined ? " own" : "") },
+      const sc = m && scopeOf(m);
+      const mine = level === "project" || own !== undefined;
+      return h("div", { class: "slot" + (m ? " set scope-" + sc : "") + (level !== "project" && own !== undefined ? " own" : "") },
         h("span", { class: "slot-n" }, k), h("strong", { class: "slot-name" }, m ? m.name || "?" : "—"), select,
-        m ? scopeTag(sc, sec && own === undefined) : null);
+        m ? scopeTag(sc, !mine) : null);
     }));
   }
 
@@ -1194,14 +1303,17 @@ async function viewMacros(songId, secId) {
       if (x.buildup) x.buildup.lanes = (x.buildup.lanes || []).filter((l) => l.macro !== id);
     };
     clean(scope);
-    // a project macro: also where sections point at it (unless they have their own of that id)
-    if (!sec) P.songs.forEach((s) => s.sections.forEach((x) => { if (!(x.macros || []).some((m) => m.id === id)) clean(x); }));
+    // also where the levels below point at it (unless they have their own of that id)
+    const shadows = (x) => (x.macros || []).some((m) => m.id === id);
+    const below = (sg) => sg.sections.forEach((x) => { if (!shadows(x)) clean(x); });
+    if (level === "song") below(song);
+    if (level === "project") P.songs.forEach((sg) => { if (!shadows(sg)) { clean(sg); below(sg); } });
   }
   function drawList() {
     fill(listBox, scope.macros.length ? scope.macros.map((m, i) => {
       m.targets = m.targets || [];
-      return h("section", { class: "plate macro scope-" + (sec ? "section" : "project") },
-        h("div", { class: "macro-head" }, scopeTag(sec ? "section" : "project"),
+      return h("section", { class: "plate macro scope-" + level },
+        h("div", { class: "macro-head" }, scopeTag(level),
           h("input", { type: "text", class: "macro-name", value: m.name || "", placeholder: t("macro.name"), "aria-label": t("macro.name"),
             oninput: (e) => { m.name = e.target.value; touch(); }, onchange: drawSlots }),
           h("span", { class: "facts" }, (() => { const ks = Object.keys(scope.slots).filter((k) => scope.slots[k] === m.id); return ks.length ? t("macro.inslots", { slots: ks.join(", ") }) : ""; })()),
@@ -1242,7 +1354,7 @@ async function viewMacros(songId, secId) {
         } }, t("project.delete"))) : h("p", { class: "hint", style: "margin:0" }, t("preset.none")),
       h("div", { class: "inline-form", style: "margin:8px 0 0" },
         h("button", { class: "btn small", disabled: !scope.macros.length, onclick: async () => {
-          const name = (prompt(t("preset.save.prompt"), sec ? sec.name : P.name) || "").trim();
+          const name = (prompt(t("preset.save.prompt"), sec ? sec.name : song ? song.title : P.name) || "").trim();
           if (!name) return;
           const save = async () => {
             presets = await loadPresets();
@@ -1270,18 +1382,23 @@ async function viewMacros(songId, secId) {
     } }, t("take.go"))) : h("p", { class: "hint", style: "margin:0" }, t("take.none")));
   }
   drawAll();
+  // the macros of the levels above, usable here
+  const above = macrosFor(null, level === "section" ? song : null).filter((x) => level !== "project" && x.scope !== level);
   mount(
     conflictBanner(),
-    h("h1", { class: "page-title" }, sec ? t("macros.section.title", { name: sec.name }) : t("macros.title")),
-    h("p", { class: "sub" }, t(sec ? "macros.section.intro" : "macros.intro")),
+    h("h1", { class: "page-title" }, level === "section" ? t("macros.section.title", { name: sec.name })
+      : level === "song" ? t("macros.song.title", { name: song.title }) : t("macros.title")),
+    h("p", { class: "sub" }, t(level === "project" ? "macros.intro" : "macros." + level + ".intro")),
     h("h2", { class: "group-title" }, t("slots.title")),
-    h("p", { class: "hint" }, t(sec ? "slots.section.help" : "slots.help")),
+    h("p", { class: "hint" }, t(level === "project" ? "slots.help" : "slots." + level + ".help")),
     slotBox,
-    h("h2", { class: "group-title" }, sec ? t("macros.section.own") : t("macros.list")),
-    sec ? h("p", { class: "hint" }, t("macros.section.ownhelp"), " ", h("a", { href: link.macros(P.category, P.name) }, t("macros.project.link"))) : null,
+    h("h2", { class: "group-title" }, level === "project" ? t("macros.list") : t("macros." + level + ".own")),
+    level !== "project" ? h("p", { class: "hint" }, t("macros." + level + ".ownhelp"), " ",
+      level === "section" ? [h("a", { href: link.songMacros(P.category, P.name, song.id) }, t("macros.song.link")), " · "] : null,
+      h("a", { href: link.macros(P.category, P.name) }, t("macros.project.link"))) : null,
     listBox,
-    sec && P.macros.length ? h("div", { class: "available" }, h("span", { class: "hint" }, t("macros.section.available")),
-      P.macros.map((m) => h("span", { class: "chip scope-project" }, m.name || "?"))) : null,
+    above.length ? h("div", { class: "available" }, h("span", { class: "hint" }, t("macros." + level + ".available")),
+      above.map(({ m, scope: sc }) => h("span", { class: "chip scope-" + sc }, m.name || "?"))) : null,
     h("div", { class: "inline-form" }, h("button", { class: "btn primary", onclick: addMacro }, "+ " + t("macro.add"))),
     sec ? [h("h2", { class: "group-title" }, t("take.title")), h("div", { class: "plate settings" }, takeBox)] : null,
     h("h2", { class: "group-title" }, t("preset.title")),

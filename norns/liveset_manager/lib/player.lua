@@ -594,9 +594,9 @@ end
 
 -- ---------- macros ----------
 -- A macro moves several parameters at once, each between its own min and max. Macros
--- are defined for the project or for a section; 16 slots say which macro each knob
--- of the controller moves. A section overrides the project's slots it sets ("" = the
--- slot is empty in that section).
+-- are defined for the project, a song or a section; 16 slots say which macro each knob
+-- of the controller moves. A song overrides the project's slots it sets, a section the
+-- song's ("" = the slot is empty there).
 
 local function param_cc(d, param)
   local raw = tostring(param or ""):match("^cc(%d+)$")
@@ -604,10 +604,11 @@ local function param_cc(d, param)
   return d.params and d.params[param]
 end
 
--- a macro by id: the section's own first, then the project's
+-- a macro by id: the section's own first, then the song's, then the project's
 function Player.find_macro(song, i, id)
   local sec = song and i and song.sections[i]
   for _, m in ipairs(sec and sec.macros or {}) do if m.id == id then return m end end
+  for _, m in ipairs(song and song.macros or {}) do if m.id == id then return m end end
   for _, m in ipairs(Player.project and Player.project.macros or {}) do if m.id == id then return m end end
 end
 
@@ -616,18 +617,21 @@ function Player.slots_of(song, i)
   local sec = song and i and song.sections[i]
   for k = 1, Player.SLOTS do
     local id = P and P.slots and P.slots[tostring(k)]
-    local o = sec and sec.slots and sec.slots[tostring(k)]
+    local o = song and song.slots and song.slots[tostring(k)]
+    if o ~= nil then id = o end
+    o = sec and sec.slots and sec.slots[tostring(k)]
     if o ~= nil then id = o end
     out[k] = (id and id ~= "") and Player.find_macro(song, i, id) or nil
   end
   return out
 end
 
--- "section" when the slot's macro belongs to the section playing, else "project"
+-- "section", "song" or "project": where the slot's macro is defined
 function Player.slot_scope(k)
   local m = Player.slots[k]
   local sec = Player.song and Player.current and Player.song.sections[Player.current]
   for _, sm in ipairs(sec and sec.macros or {}) do if sm == m then return "section" end end
+  for _, sm in ipairs(Player.song and Player.song.macros or {}) do if sm == m then return "song" end end
   return "project"
 end
 

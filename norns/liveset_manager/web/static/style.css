@@ -398,9 +398,9 @@ input.num { width: 64px; }
 /* macro scope: project = blue, section = orange, everywhere the same */
 .scope-tag { justify-self: start; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
   padding: 1px 6px; border-radius: 3px; color: #1b1b1b; background: var(--sc); white-space: nowrap; }
-.scope-project { --sc: var(--instrument); } .scope-section { --sc: var(--bass); }
+.scope-project { --sc: var(--instrument); } .scope-song { --sc: var(--drums); } .scope-section { --sc: var(--bass); }
 .slot.set { border-left: 4px solid var(--sc); }
-.macro.scope-project, .macro.scope-section { border-left: 5px solid var(--sc); }
+.macro.scope-project, .macro.scope-song, .macro.scope-section { border-left: 5px solid var(--sc); }
 .available { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
 .chip { font-size: 14px; font-weight: 600; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--sc); }
 .slot-name { font-size: 15px; line-height: 1.15; overflow-wrap: anywhere; }
@@ -416,7 +416,7 @@ input.num { width: 64px; }
 .dragging { position: relative; z-index: 20; opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.25); transition: none; }
 .drop-mark { position: absolute; height: 4px; border-radius: 2px; background: var(--instrument); z-index: 30; pointer-events: none; }
 .section-tools { margin-left: 0; gap: 6px; margin-top: 4px; }
-.section-tools .btn.has { border-color: var(--sc); border-left-width: 4px; }
+.section-tools .btn.has, .song-head .btn.has { border-color: var(--sc); border-left-width: 4px; }
 @media (max-width: 640px) {
   .section-row { grid-template-columns: 26px minmax(0, 1fr); }
   .section-row > .plates { grid-column: 1 / -1; }

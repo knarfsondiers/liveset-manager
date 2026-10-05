@@ -352,9 +352,10 @@ function redraw()
       local m = Player.slots[k]
       return k .. " " .. (m and (m.name or "?") or "-")
     end, function(k)
-      -- S: a macro of the section playing, P: the project's
+      -- S: a macro of the section playing, M: of the song (morceau), P: the project's
       if not Player.slots[k] then return " " end
-      return Player.slot_scope(k) == "section" and "S" or "P"
+      local sc = Player.slot_scope(k)
+      return sc == "section" and "S" or sc == "song" and "M" or "P"
     end, 20, 5, function(k)
       local m = Player.slots[k]
       local v = m and Player.macro_value[m.id]
