@@ -2,7 +2,7 @@
 
 ## Sur norns
 
-Le script a sept pages. **E1** change de page, **E2** sélectionne, **K3** agit, **K2**
+Le script a huit pages. **E1** change de page, **E2** sélectionne, **K3** agit, **K2**
 revient ou annule.
 
 | Page | K3 | K2 | E3 |
@@ -13,6 +13,7 @@ revient ou annule.
 | TRANSITION | choisir un morceau, puis jouer chaque étape | abandonner | choisir harmonique / rythmique avant la première étape |
 | MIX | couper / remettre un groupe | lui apprendre un bouton du contrôleur | |
 | MACROS | TEMP actif / inactif | | bouger le slot choisi |
+| SNAPSHOTS | rappeler le pad choisi (après **K2** : le mémoriser) | armer Mémoriser, encore pour annuler | mode de rappel |
 | CONTROLES | apprendre l'action choisie depuis un bouton | annuler l'apprentissage | envoyer son CC à un contrôleur en mode learn |
 
 L'en-tête affiche le morceau, le BPM et un temps qui clignote (ou *arret*) ; `TEMP` apparaît
@@ -88,6 +89,40 @@ tournez son potard (ou E3 sur la page MACROS). Les slots suivent la section qui 
 macros du Liveset, surchargées par celles de la section. Les potards motorisés et les
 couronnes de LED reçoivent la valeur de chaque slot au changement de section. Sur la page
 MACROS du norns, `P` marque une macro du Liveset et `S` une macro de section.
+
+## Snapshots
+
+16 pads de snapshot par morceau (une grille 4x4 ; changer de morceau change de banque). Un
+snapshot mémorise toutes les valeurs que le norns connaît à cet instant sur les machines du
+setup : celles qu'il a envoyées (réglages de section, macros, montées, rappels précédents) et
+celles qu'il a vues venir des machines (potards tournés). Les machines Elektron ne rapportent
+jamais leur état : un paramètre ni envoyé ni touché n'y figure pas. Les valeurs des macros
+sont mémorisées aussi. Les **mutes** ne le sont que si *Mémoriser avec les mutes* est actif au
+moment de mémoriser (le pad affiche alors `· M`). Une machine qui recharge son kit au
+changement de pattern oublie ce qu'on savait d'elle (même règle que TEMP).
+
+**Modes de rappel** (un seul réglage pour tous les pads) :
+
+- **Instantané**.
+- **Quantifié** : sur la grille des mutes (le réglage *les mutes tombent* du morceau ou le
+  réglage général).
+- **Progressif** sur 1, 2, 3, 4, 6, 8, 12 ou 16 mesures, selon une courbe (droite, lente puis
+  rapide, rapide puis lente). Le progressif démarre sur la grille ; chaque paramètre va de sa
+  valeur actuelle connue à la valeur mémorisée, et un paramètre sans valeur actuelle connue
+  arrive à la fin. Les mutes tombent sur la grille et ne sont jamais progressifs. Un paramètre
+  que vous tournez à la main pendant le progressif est laissé à votre main. Un nouveau rappel
+  arrête un progressif en cours.
+
+Machines arrêtées, Progressif et Quantifié agissent tout de suite. Rappeler des mutes change
+l'état de mute de la section ; un groupe de mix coupé reste coupé. [TEMP](#temp) et les
+[montées](#montées) retiennent ce qu'un rappel déplace (TEMP désactivé remet ces paramètres).
+
+Sur le norns : **E2** choisit le pad, **E3** le mode de rappel (instantané, quantifié,
+progressif 1…16 mesures), **K3** rappelle. **K2** arme Mémoriser (le pad choisi clignote),
+puis **K3** mémorise dans le pad choisi (**K2** encore annule). Un pad rempli est mémorisé, le
+plus brillant est le dernier rappelé ou mémorisé. La courbe et les mutes sont dans PARAMS >
+Liveset Manager : *snapshot morph* et *snapshots keep mutes*. Sur un ordinateur, voir
+[App de bureau](desktop.md#la-page-live) ; sur un contrôleur, [Contrôleurs](controllers.md).
 
 ## TEMP
 

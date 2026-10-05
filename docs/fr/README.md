@@ -17,7 +17,7 @@ Il tourne sur **norns** (script + éditeur web servi par le norns) ou sur un **o
 1. [Pour démarrer](getting-started.md) — installer sur norns ou sur un ordinateur, premier Liveset
 2. [Notions](concepts.md) — machines, setups, Livesets, morceaux, pistes, sections
 3. [L'éditeur](editor.md) — chaque page de l'éditeur web
-4. [Jouer en live](playing.md) — sections, transitions, groupes de mix, macros, TEMP, montées
+4. [Jouer en live](playing.md) — sections, transitions, groupes de mix, macros, snapshots, TEMP, montées
 5. [Profils de machines](devices.md) — décrire un instrument, import midi.guide, exemple de réglages
 6. [Contrôleurs](controllers.md) — boutons et potards, préréglages, apprentissage
 7. [App de bureau](desktop.md) — Liveset Manager sans norns

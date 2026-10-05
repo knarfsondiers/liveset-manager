@@ -8,6 +8,8 @@ knobs are mapped to **actions**:
 | Previous section / Next section | button | During a transition, *next* plays the next step; while a step waits for a device, it forces it. |
 | Cut kick / bass / drums / instruments | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
 | TEMP | button | First press catches, second press brings back. Lit while it listens. |
+| Store a snapshot (then a pad) | button | Lit while it waits for a pad. |
+| Snapshot pad 1–16 | button | Recalls the snapshot, or stores into it when Store was pressed just before. LED: bright (127) = last recalled or stored, dim (40) = stored, off = empty. |
 | Macro slot 1–16 | knob | Absolute (0–127). Motorised knobs and LED rings follow the section. |
 
 Latching and momentary buttons both work: a latching button sends high then low on
@@ -25,7 +27,8 @@ Three ways, which all write the same list:
   CC to the controller.
 
 The CCs norns teaches, all on channel 16: 102–107 for previous / next section and the four
-cuts, 108 for TEMP, 70–85 for the 16 macro slots.
+cuts, 108 for TEMP, 70–85 for the 16 macro slots, 109 for Store a snapshot, 86–101 for the 16 snapshot pads.
+The presets below do not map snapshots.
 
 ## Presets
 

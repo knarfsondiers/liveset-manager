@@ -7,9 +7,10 @@ the desktop app, in the folder given in [Desktop app](desktop.md#data). Same lay
 |---|---|
 | `devices.json` | The device profiles (the Devices page). Installed from the defaults on first run. |
 | `categories.json` | The setups: devices, order, clock role. |
-| `settings.json` | Language, when mutes land, the web editor mode, the controller mapping. |
+| `settings.json` | Language, when mutes land, the web editor mode, the controller mapping, the snapshot recall settings (`snap_mode`, `snap_bars`, `snap_curve`, `snap_mutes`). |
 | `macros.json` | The macro presets, shared by every Liveset. |
-| `<machines>/<Liveset>.json` | One file per Liveset: songs, tracks, sections, macros. |
+| `<setup>/<Liveset>.json` | One file per Liveset: songs, tracks, sections, macros. |
+| `<setup>/<Liveset>.snap` | The Liveset's snapshots (JSON, written by the player only, not by the editor). It follows the Liveset when it is renamed, duplicated, moved to another setup or deleted (to the trash). |
 | `last.txt` | The last Liveset loaded (reopened at start). |
 | `.backups/` | A copy before each save: the last 50 per Liveset, and of the shared files. |
 | `.trash/` | Deleted Livesets, recoverable. |

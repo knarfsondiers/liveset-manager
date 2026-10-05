@@ -17,7 +17,7 @@ Windows, Linux) with the same player and editor.
 1. [Getting started](getting-started.md) — install on norns or on a computer, first Liveset
 2. [Concepts](concepts.md) — devices, setups, Livesets, songs, tracks, sections
 3. [The editor](editor.md) — every page of the web editor
-4. [Playing live](playing.md) — sections, transitions, mix groups, macros, TEMP, build-ups
+4. [Playing live](playing.md) — sections, transitions, mix groups, macros, snapshots, TEMP, build-ups
 5. [Device profiles](devices.md) — describing an instrument, midi.guide import, example setup
 6. [Controllers](controllers.md) — buttons and knobs, presets, learn and teach modes
 7. [Desktop app](desktop.md) — Liveset Manager without norns

@@ -8,9 +8,10 @@ Même organisation :
 |---|---|
 | `devices.json` | Les profils de machines (page Machines). Installé depuis les profils par défaut au premier lancement. |
 | `categories.json` | Les setups : machines, ordre, rôle d'horloge. |
-| `settings.json` | Langue, moment où tombent les mutes, mode de l'éditeur web, affectation des contrôleurs. |
+| `settings.json` | Langue, moment où tombent les mutes, mode de l'éditeur web, affectation des contrôleurs, réglages de rappel des snapshots (`snap_mode`, `snap_bars`, `snap_curve`, `snap_mutes`). |
 | `macros.json` | Les préréglages de macros, communs à tous les Livesets. |
-| `<machines>/<Liveset>.json` | Un fichier par Liveset : morceaux, pistes, sections, macros. |
+| `<setup>/<Liveset>.json` | Un fichier par Liveset : morceaux, pistes, sections, macros. |
+| `<setup>/<Liveset>.snap` | Les snapshots du Liveset (JSON, écrit par le player seulement, pas par l'éditeur). Il suit le Liveset quand il est renommé, dupliqué, déplacé dans un autre setup ou supprimé (vers la corbeille). |
 | `last.txt` | Le dernier Liveset chargé (rouvert au démarrage). |
 | `.backups/` | Une copie avant chaque enregistrement : les 50 dernières par Liveset, et celles des fichiers communs. |
 | `.trash/` | Les Livesets supprimés, récupérables. |

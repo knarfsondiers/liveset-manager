@@ -14,6 +14,7 @@ Nothing is tied to one brand: every device is described by a profile (pattern fo
 - **Macros** — one knob moves several parameters, each between its own min and max; defined for the Liveset or a section, placed in 16 slots (sections override the Liveset's), presets shared by every Liveset and added together.
 - **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
 - **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.
+- **Snapshots** — 16 pads per song storing every value norns knows on the devices (and the macros, optionally the mutes); recalled at once, on the grid, or morphed over 1 to 16 bars.
 - **Controllers** — buttons that launch sections, cut mix groups and toggle TEMP, knobs for the 16 macro slots, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
 
 The **Guide** page of the editor draws all of this.

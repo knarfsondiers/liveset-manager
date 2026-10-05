@@ -2,7 +2,7 @@
 
 ## On norns
 
-The script has seven pages. **E1** changes page, **E2** selects, **K3** acts, **K2** goes
+The script has eight pages. **E1** changes page, **E2** selects, **K3** acts, **K2** goes
 back or cancels.
 
 | Page | K3 | K2 | E3 |
@@ -13,6 +13,7 @@ back or cancels.
 | TRANSITION | pick a song, then play each step | abort | choose harmonic / rhythmic before the first step |
 | MIX | cut / bring back a group | learn a controller button for it | |
 | MACROS | TEMP on / off | | move the selected slot |
+| SNAPSHOTS | recall the selected pad (after **K2**: store into it) | arm Store, again to cancel | recall mode |
 | CONTROLS | learn the selected action from a button | cancel learning | send its CC to a controller in learn mode |
 
 The header shows the song, BPM and a blinking beat (or *stopped*); `TEMP` appears on every
@@ -83,6 +84,37 @@ its knob (or E3 on the MACROS page). The slots follow the section playing: the L
 macros, overridden by the section's. Motorised knobs and LED rings are sent the value of
 each slot when the section changes. On the norns MACROS page, `P` marks a Liveset macro and
 `S` a section macro.
+
+## Snapshots
+
+16 snapshot pads per song (a 4x4 grid; changing song changes the bank). A snapshot stores
+every value norns knows at that moment on the setup's devices: the ones it sent (section
+settings, macros, build-ups, earlier recalls) and the ones it saw coming from the devices
+(knobs you turned). Elektron devices never report their state: a parameter never sent nor
+touched is not in it. The macros' values are stored too. **Mutes** are stored only when
+*Store with the mutes* is on at store time (the pad then shows `· M`). A device that
+reloads its kit on a pattern switch forgets what was known of it (same rule as TEMP).
+
+**Recall modes** (one setting for all pads):
+
+- **At once**.
+- **On the grid**: on the mutes' grid (the song's or the global *mutes land* setting).
+- **Morph** over 1, 2, 3, 4, 6, 8, 12 or 16 bars, along a curve (straight, slow then fast,
+  fast then slow). The morph starts on the grid; each parameter goes from its current known
+  value to the stored one, and one with no known current value arrives at the end. The
+  mutes land on the grid and are never morphed. A parameter you turn by hand during a morph
+  is left to your hand. A new recall stops a running morph.
+
+With the devices stopped, Morph and On the grid act at once. Recalling mutes changes the
+section's mute state; a cut mix group stays cut. [TEMP](#temp) and [build-ups](#build-ups)
+catch what a recall moves (TEMP off brings those parameters back).
+
+On norns: **E2** selects the pad, **E3** the recall mode (at once, on the grid, morph 1…16
+bars), **K3** recalls. **K2** arms Store (the selected pad blinks), then **K3** stores into
+the selected pad (**K2** again cancels). A filled pad is stored, the brightest is the last
+recalled or stored. The curve and the mutes are in PARAMS > Liveset Manager: *snapshot
+morph* and *snapshots keep mutes*. On a computer, see [Desktop app](desktop.md#the-live-page);
+on a controller, [Controllers](controllers.md).
 
 ## TEMP
 
