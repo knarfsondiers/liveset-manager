@@ -520,3 +520,6 @@ input.num { width: 64px; }
 .live-pad:active { transform: translateY(2px); box-shadow: none; }
 .live-pads.storing .live-pad { outline: 2px dashed var(--bass); outline-offset: 1px; }
 .live-pads.clearing .live-pad.stored { outline: 2px dashed var(--danger); outline-offset: 1px; }
+
+/* the version running, next to the name */
+.topbar .version { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }

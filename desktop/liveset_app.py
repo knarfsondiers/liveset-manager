@@ -22,6 +22,25 @@ CODE = os.environ.get("LIVESET_CODE", os.path.join(BASE, "norns") if BASE else o
 sys.path.insert(0, HERE)
 
 
+def app_version():
+    """"0.5.0 (37532c5, 2026-10-05 16:40)": VERSION, and the commit and date of the build
+    (BUILD, written by build.sh; from the repository: the current commit)."""
+    def read(name):
+        try:
+            with open(os.path.join(CODE, "liveset_manager", name), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    v, b = read("VERSION") or "?", read("BUILD")
+    if not b and not BASE:
+        try:
+            import subprocess
+            b = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() + ", source"
+        except OSError:
+            b = "source"
+    return v + (" (" + b + ")" if b else "")
+
+
 def app_home():
     if os.environ.get("LIVESET_HOME"):
         return os.environ["LIVESET_HOME"]
@@ -49,7 +68,7 @@ def main():
     server.LIVE = engine
     web = WebServer(server, int(os.environ.get("LIVESET_PORT", "8080")), data)
     web.start(lan_setting(data))
-    print("Liveset Manager: %s#/live  (data: %s)" % (web.local_url(), data), flush=True)
+    print("Liveset Manager %s: %s#/live  (data: %s)" % (app_version(), web.local_url(), data), flush=True)
     if not os.environ.get("LIVESET_NO_BROWSER"):
         threading.Timer(0.8, lambda: webbrowser.open(web.local_url() + "#/live")).start()
     try:
@@ -134,12 +153,14 @@ def control_window(web, engine):
     """A small window: the app has no other one (the pages open in the browser)."""
     import tkinter as tk
     root = tk.Tk()
-    root.title("Liveset Manager")
+    version = app_version()
+    root.title("Liveset Manager " + version.split(" ")[0])
     root.resizable(False, False)
     fr = "fr" in (os.environ.get("LANG", "") + os.environ.get("LC_ALL", "")).lower()
     T = (lambda f, e: f) if fr else (lambda f, e: e)
     base = web.local_url()
-    tk.Label(root, text="Liveset Manager", font=("Helvetica", 16, "bold")).pack(padx=20, pady=(16, 4))
+    tk.Label(root, text="Liveset Manager", font=("Helvetica", 16, "bold")).pack(padx=20, pady=(16, 0))
+    tk.Label(root, text="v" + version, fg="#666").pack(padx=20, pady=(0, 4))
     status = tk.Label(root, text="", justify="left")
     status.pack(padx=20, pady=4)
     row = tk.Frame(root)

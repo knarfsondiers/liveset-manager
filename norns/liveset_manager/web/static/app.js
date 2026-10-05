@@ -2214,6 +2214,12 @@ async function start() {
     S.lang = settings.language || "en";
   } catch (e) { /* default */ }
   document.documentElement.lang = S.lang;
+  // which version runs (the build says which commit, and when)
+  api("GET", "version").then((v) => {
+    const el = document.getElementById("version");
+    el.textContent = "v" + v.version;
+    el.title = v.build ? "v" + v.version + " · " + v.build : "v" + v.version;
+  }).catch(() => {});
   const label = () => document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
   label();
   const langSel = document.getElementById("lang");

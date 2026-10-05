@@ -36,6 +36,18 @@ VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,8}$")
 CLOCKS = ("master", "follower", "none")
 
 
+def app_version():
+    """VERSION (in the repository) and BUILD (commit and date, written by the desktop
+    build and the norns deploy): which version runs."""
+    def read(name):
+        try:
+            with open(os.path.join(HERE, "..", name), encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    return {"version": read("VERSION") or "?", "build": read("BUILD")}
+
+
 class ApiError(Exception):
     def __init__(self, status, code):
         super().__init__(code)
@@ -513,6 +525,9 @@ class Handler(SimpleHTTPRequestHandler):
         d = self.body()
         LIVE.post(d["action"], d.get("args") or [])
         return 200, {"ok": True}
+
+    def get_version(self, q):
+        return 200, app_version()
 
     def get_settings(self, q):
         path = os.path.join(DATA, "settings.json")
