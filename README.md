@@ -9,8 +9,8 @@ Plan your set in a web editor — songs, sections, which pattern each device pla
 Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. Profiles for the Elektron Digitakt II and Digitone ship as examples; the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
 - **Devices** — the library of profiles, shared by every Liveset.
-- **Liveset machines** — a rig: which devices it uses, in which order, and which one is the clock master. A rig never set up uses the whole library.
-- **Liveset** — one live set, on its machines: songs, their tracks (device + track number) and sections that say which tracks are active.
+- **Setup** — a rig: which devices it uses, in which order, and which one is the clock master. A setup never set up uses the whole library.
+- **Liveset** — one live set, on a setup: songs, their tracks (device + track number) and sections that say which tracks are active.
 - **Macros** — one knob moves several parameters, each between its own min and max; defined for the Liveset or a section, placed in 16 slots (sections override the Liveset's), presets shared by every Liveset and added together.
 - **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
 - **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.

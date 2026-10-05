@@ -27,9 +27,9 @@ remplace l'écran du norns, et l'éditeur est le même.
 1. Page **Machines** : vérifiez les profils de vos instruments (deux exemples Elektron sont
    fournis). Ajoutez ceux qui manquent, et importez leurs CC depuis midi.guide. Voir
    [Profils de machines](devices.md).
-2. Page **Livesets** : saisissez le nom de vos *Machines du liveset* (votre setup, par exemple
-   `Setup live`) et le nom du Liveset, puis **Créer le Liveset**. Un nouveau setup demande
-   quelles machines il utilise et laquelle est le maître d'horloge.
+2. Page **Livesets** : **+ Nouveau setup** (votre rig, par exemple `Setup live`) : nommez-le,
+   cochez les machines qu'il utilise et choisissez le maître d'horloge. Puis, dans sa carte,
+   **+ Nouveau Liveset** et saisissez le nom du Liveset.
 3. Ajoutez vos **morceaux** dans l'ordre du set, avec BPM et tonalité (Camelot).
 4. Dans un morceau, cliquez sur les **façades** pour placer chaque partie : nom, rôle, groupe
    de mix. Ajoutez ensuite les **sections** et allumez les pads qui jouent dans chacune.

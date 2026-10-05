@@ -35,4 +35,4 @@ tourne (ou toujours, voir [Pour démarrer](getting-started.md)). Utilisez
 l'adresse IP du norns.
 
 **Une machine apparaît *absente du setup*.** Elle porte des pistes de ce morceau mais ne fait
-pas partie des Machines du liveset. Ajoutez-la, ou déplacez ou supprimez ses pistes.
+pas partie du setup du Liveset. Ajoutez-la, ou déplacez ou supprimez ses pistes.

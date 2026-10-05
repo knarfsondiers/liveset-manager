@@ -6,7 +6,7 @@ the desktop app, in the folder given in [Desktop app](desktop.md#data). Same lay
 | File | What it holds |
 |---|---|
 | `devices.json` | The device profiles (the Devices page). Installed from the defaults on first run. |
-| `categories.json` | The Liveset machines: devices, order, clock role. |
+| `categories.json` | The setups: devices, order, clock role. |
 | `settings.json` | Language, when mutes land, the web editor mode, the controller mapping. |
 | `macros.json` | The macro presets, shared by every Liveset. |
 | `<machines>/<Liveset>.json` | One file per Liveset: songs, tracks, sections, macros. |
@@ -20,15 +20,14 @@ refuses a save made from an outdated copy.
 ## Export and import
 
 To move Livesets between norns and the desktop app (or between two computers), use
-**Export** on the Livesets page: on one Liveset, or **Export all** on a set of Liveset
-machines. The file (`<name>.liveset.json`) carries the machines (devices, order, clock
+**Export** on the Livesets page: on one Liveset, or **Export the setup** on a setup. The file (`<name>.liveset.json`) carries the machines (devices, order, clock
 role), the profiles of the devices the Livesets use, and the Livesets. Macro presets,
 settings and the controller mapping stay where they are.
 
 On the other side, **Import…** shows what the file brings before anything changes:
 
-- **Into the Liveset machines**: keep the name or type another one, e.g. to put the
-  Livesets with machines that already exist here.
+- **Into the setup**: keep the name or type another one, e.g. to put the Livesets in a
+  setup that already exists here.
 - **Device profiles**: a profile missing here is added. One that differs from the one here
   is kept as it is by default (it matches the devices plugged here); you can replace it, or
   add the file's under another short name (the Livesets are then pointed at it). The

@@ -15,7 +15,7 @@ Il tourne sur **norns** (script + éditeur web servi par le norns) ou sur un **o
 ## Sommaire
 
 1. [Pour démarrer](getting-started.md) — installer sur norns ou sur un ordinateur, premier Liveset
-2. [Notions](concepts.md) — machines, Machines du liveset, Livesets, morceaux, pistes, sections
+2. [Notions](concepts.md) — machines, setups, Livesets, morceaux, pistes, sections
 3. [L'éditeur](editor.md) — chaque page de l'éditeur web
 4. [Jouer en live](playing.md) — sections, transitions, groupes de mix, macros, TEMP, montées
 5. [Profils de machines](devices.md) — décrire un instrument, import midi.guide, exemple de réglages
@@ -28,7 +28,7 @@ Il tourne sur **norns** (script + éditeur web servi par le norns) ou sur un **o
 
 ```
 Machines (profils, communs)
-   └── Machines du liveset (un setup : quelles machines, leur ordre, le maître d'horloge)
+   └── Setup (quelles machines, leur ordre, le maître d'horloge)
           └── Liveset (un live)
                  ├── macros et leurs 16 slots
                  └── Morceaux (BPM, tonalité, quand tombent les mutes)

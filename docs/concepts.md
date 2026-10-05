@@ -8,11 +8,11 @@ are muted, and which CC drives each parameter. Profiles live in a library shared
 Liveset. Nothing is tied to one brand: the player only knows what the profiles say.
 See [Device profiles](devices.md).
 
-## Liveset machines
+## Setup
 
-The **Liveset machines** are a rig: the devices you bring, in the order they appear in the
+A **setup** is a rig: the devices you bring, in the order they appear in the
 editor and on norns, and which one is the **clock master** (the others follow). Several
-Livesets can share the same machines. A device that is not part of the machines of the
+Livesets can share the same setup. A device that is not part of the setup of the
 Liveset playing plays no part in the live: its tracks stay in the songs (in case it comes
 back), shown as *not in the setup*, but no section, transition, cut, macro or build-up
 touches it.

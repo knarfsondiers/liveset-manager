@@ -7,7 +7,7 @@ Même organisation :
 | Fichier | Ce qu'il contient |
 |---|---|
 | `devices.json` | Les profils de machines (page Machines). Installé depuis les profils par défaut au premier lancement. |
-| `categories.json` | Les Machines du liveset : machines, ordre, rôle d'horloge. |
+| `categories.json` | Les setups : machines, ordre, rôle d'horloge. |
 | `settings.json` | Langue, moment où tombent les mutes, mode de l'éditeur web, affectation des contrôleurs. |
 | `macros.json` | Les préréglages de macros, communs à tous les Livesets. |
 | `<machines>/<Liveset>.json` | Un fichier par Liveset : morceaux, pistes, sections, macros. |
@@ -21,15 +21,14 @@ révision et refuse un enregistrement fait depuis une copie périmée.
 ## Exporter et importer
 
 Pour passer des Livesets du norns à l'app de bureau et inversement (ou d'un ordinateur à un
-autre), utilisez **Exporter** sur la page Livesets : sur un Liveset, ou **Tout exporter** sur
-des machines du liveset. Le fichier (`<nom>.liveset.json`) contient les machines (appareils,
+autre), utilisez **Exporter** sur la page Livesets : sur un Liveset, ou **Exporter le setup** sur un setup. Le fichier (`<nom>.liveset.json`) contient les machines (appareils,
 ordre, rôle d'horloge), les profils des machines utilisées par les Livesets, et les Livesets.
 Les préréglages de macros, les réglages et l'affectation des contrôleurs restent sur place.
 
 De l'autre côté, **Importer…** montre ce qu'apporte le fichier avant de rien changer :
 
-- **Dans les machines du liveset** : gardez le nom ou tapez-en un autre, par exemple pour
-  ranger les Livesets avec des machines qui existent déjà ici.
+- **Dans le setup** : gardez le nom ou tapez-en un autre, par exemple pour ranger les
+  Livesets dans un setup qui existe déjà ici.
 - **Profils des machines** : un profil absent ici est ajouté. Un profil qui diffère de celui
   d'ici est gardé tel quel par défaut (il correspond aux machines branchées ici) ; vous pouvez
   le remplacer, ou ajouter celui du fichier sous un autre nom court (les Livesets pointent

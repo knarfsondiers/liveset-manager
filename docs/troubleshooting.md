@@ -29,4 +29,4 @@ them (parameter output = CC, output channel = track channel on Elektron devices)
 the same network; if `norns.local` is not found, use norns' IP address.
 
 **A device appears as *not in the setup*.** It carries tracks of this song but is not part of
-the Liveset machines. Add it there, or move or delete its tracks.
+the Liveset's setup. Add it there, or move or delete its tracks.

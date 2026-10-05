@@ -25,9 +25,9 @@ replaces the norns screen, and the editor is the same.
 1. **Devices** page: check the profiles of your instruments (two Elektron examples ship with
    the app). Add a missing one, and import its CCs from midi.guide. See
    [Device profiles](devices.md).
-2. **Livesets** page: type the name of your *Liveset machines* (your rig, for example
-   `Live rig`) and the name of the Liveset, then **Create Liveset**. A new rig asks
-   which devices it uses and which one is the clock master.
+2. **Livesets** page: **+ New setup** (your rig, for example `Live rig`): name it, tick the
+   devices it uses and choose the clock master. Then, in its card, **+ New Liveset** and
+   type the Liveset's name.
 3. Add your **songs** in set order, with BPM and key (Camelot).
 4. In a song, click the **faceplates** to place each part: name, part (kick, bass, pad…),
    mix group. Then add **sections** and light the pads that play in each one. Give each

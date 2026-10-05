@@ -10,13 +10,25 @@ English and French are available (top right).
 
 ## Livesets
 
-The home page lists the Livesets, grouped by their machines. For each: rename, duplicate,
-delete (it goes to a trash folder and can be recovered). Below, create a Liveset: the name
-of its machines, then its own name. New machines ask which devices they use first.
+The home page shows one card per **setup** (a rig, see [Concepts](concepts.md#setup)). Its
+head has the setup name (a link to the setup page), its devices as chips (⏱ marks the clock
+master; a setup never set up says it uses the whole library), **Edit the setup** and
+**Export the setup**. Below, its Livesets; for each: rename, duplicate, **Change setup**,
+export, delete (it goes to a trash folder and can be recovered). **+ New Liveset** asks only
+for the Liveset's name. An empty setup is shown too.
 
-The **Machines** link next to a group opens the Liveset machines page: the devices of the
-rig, their order, and the clock role of each (master, follower, none). Only one device can
-be the clock master.
+At the top, **+ New setup** asks for its name, the devices it uses (ticked, in library
+order) and the clock master (or none). **Import…** is next to it.
+
+**Change setup** moves a Liveset to another setup. The dialog warns which devices the
+Liveset uses (tracks, macros, build-ups) that the target setup lacks: their tracks,
+settings and macros send nothing until you add them to it.
+
+**Edit the setup** (or the setup name) opens its page: the devices of the rig, their order
+(↑ ↓), the clock role of each (master, follower, none; only one device can be the clock
+master), **Remove** and **Add**. **Rename** renames its folder, the Livesets inside and the
+Liveset norns loaded last. **Delete the setup** is offered only when it has no Liveset. The
+page lists the Livesets on this setup.
 
 ## A Liveset
 
@@ -35,7 +47,7 @@ At the top: title, **BPM**, **Mutes land** (the Liveset's setting, or one for th
 
 ### Tracks
 
-One faceplate per device of the Liveset machines, laid out as on the device. Click a free
+One faceplate per device of the setup, laid out as on the device. Click a free
 slot to add a track, a used one to edit it:
 
 - **Where it lives**: click another slot to move it (to another device too).
@@ -60,7 +72,7 @@ One row per section. On each row:
 - **Duplicate**: a copy right after, with its patterns, pads, settings, macros and build-up;
 - **Macros**: the section's macros and slot overrides.
 
-A device outside the Liveset machines shows as *not in the setup*.
+A device outside the setup shows as *not in the setup*.
 
 ### The section dialog
 

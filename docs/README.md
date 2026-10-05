@@ -15,7 +15,7 @@ Windows, Linux) with the same player and editor.
 ## Contents
 
 1. [Getting started](getting-started.md) — install on norns or on a computer, first Liveset
-2. [Concepts](concepts.md) — devices, Liveset machines, Livesets, songs, tracks, sections
+2. [Concepts](concepts.md) — devices, setups, Livesets, songs, tracks, sections
 3. [The editor](editor.md) — every page of the web editor
 4. [Playing live](playing.md) — sections, transitions, mix groups, macros, TEMP, build-ups
 5. [Device profiles](devices.md) — describing an instrument, midi.guide import, example setup
@@ -28,7 +28,7 @@ Windows, Linux) with the same player and editor.
 
 ```
 Devices (profiles, shared)
-   └── Liveset machines (a rig: which devices, their order, the clock master)
+   └── Setup (a rig: which devices, their order, the clock master)
           └── Liveset (one live set)
                  ├── macros and their 16 slots
                  └── Songs (BPM, key, when mutes land)

@@ -12,7 +12,7 @@ their devices from this library.
 | **MIDI port** | A part of the port name norns (or the computer) shows, e.g. `Digitakt II`. The ports seen right now are listed below the field. |
 | **Tracks** | Number of tracks, and **tracks per row** to lay the faceplate out as on the device (2 rows of 8 → 8). A preview is drawn. |
 | **Channels** | *One channel per track* (track 1 on channel 1, track 2 on channel 2…) or *one channel* for the whole device. |
-| **Clock** | Master, follower or none: the default role; each Liveset machines setup can change it. |
+| **Clock** | Master, follower or none: the default role; each setup can change it. |
 | **Pattern changes** | *Program change* (with its channel) or *not by MIDI*. **Format**: banks (letters and patterns per bank, e.g. `A01…H16`) or numbers (first number, count). |
 | **Pattern switch** | *Echo*: the device sends the program change back just before it switches (norns waits for it and lands everything on the switch). *Immediate*: it switches when it gets it. |
 | **Track mutes** | *CC* (number, value for muted, value for playing) or *not by MIDI*. |

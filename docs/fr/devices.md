@@ -12,7 +12,7 @@ choisissent les leurs dans cette bibliothèque.
 | **Port MIDI** | Une partie du nom de port que montre le norns (ou l'ordinateur), par ex. `Digitakt II`. Les ports vus à l'instant sont listés sous le champ. |
 | **Pistes** | Nombre de pistes, et **pistes par rangée** pour disposer la façade comme sur la machine (2 rangées de 8 → 8). Un aperçu est dessiné. |
 | **Canaux** | *Un canal par piste* (piste 1 sur le canal 1, piste 2 sur le canal 2…) ou *un seul canal* pour toute la machine. |
-| **Horloge** | Maître, suit l'horloge ou sans horloge : le rôle par défaut ; chaque setup de Machines du liveset peut le changer. |
+| **Horloge** | Maître, suit l'horloge ou sans horloge : le rôle par défaut ; chaque setup peut le changer. |
 | **Changements de pattern** | *Program change* (avec son canal) ou *pas en MIDI*. **Format** : banques (lettres et patterns par banque, par ex. `A01…H16`) ou numéros (premier numéro, nombre). |
 | **Bascule de pattern** | *Écho* : la machine renvoie le program change juste avant de basculer (le norns l'attend et fait tout tomber sur la bascule). *Immédiate* : elle bascule dès qu'elle le reçoit. |
 | **Mutes des pistes** | *CC* (numéro, valeur muette, valeur qui joue) ou *pas en MIDI*. |

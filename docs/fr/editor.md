@@ -11,14 +11,26 @@ Anglais et français sont disponibles (en haut à droite).
 
 ## Livesets
 
-La page d'accueil liste les Livesets, regroupés par machines. Pour chacun : renommer,
-dupliquer, supprimer (il part dans une corbeille, d'où on peut le récupérer). En dessous,
-créez un Liveset : le nom de ses machines, puis son propre nom. De nouvelles machines
-demandent d'abord quelles machines elles utilisent.
+La page d'accueil montre une carte par **setup** (un rig, voir [Notions](concepts.md#setup)).
+Son en-tête porte le nom du setup (un lien vers sa page), ses machines en pastilles (⏱ marque
+le maître d'horloge ; un setup jamais réglé indique qu'il utilise toute la bibliothèque),
+**Modifier le setup** et **Exporter le setup**. En dessous, ses Livesets ; pour chacun :
+renommer, dupliquer, **Changer de setup**, exporter, supprimer (il part dans une corbeille,
+d'où on peut le récupérer). **+ Nouveau Liveset** ne demande que le nom du Liveset. Un setup
+vide est affiché aussi.
 
-Le lien **Machines** à côté d'un groupe ouvre la page des Machines du liveset : les machines
-du setup, leur ordre, et le rôle d'horloge de chacune (maître, suit l'horloge, sans horloge).
-Une seule machine peut être maître d'horloge.
+En haut, **+ Nouveau setup** demande son nom, les machines qu'il utilise (cochées, dans
+l'ordre de la bibliothèque) et le maître d'horloge (ou aucun). **Importer…** est à côté.
+
+**Changer de setup** déplace un Liveset vers un autre setup. La fenêtre signale les machines
+que le Liveset utilise (pistes, macros, montées) et que le setup cible n'a pas : leurs pistes,
+réglages et macros n'enverront rien tant que vous ne les y ajoutez pas.
+
+**Modifier le setup** (ou le nom du setup) ouvre sa page : les machines du rig, leur ordre
+(↑ ↓), le rôle d'horloge de chacune (maître, suit l'horloge, sans horloge ; une seule machine
+peut être maître d'horloge), **Retirer** et **Ajouter**. **Renommer** renomme son dossier, les
+Livesets qu'il contient et le dernier Liveset chargé par le norns. **Supprimer le setup** n'est
+proposé que s'il ne contient aucun Liveset. La page liste les Livesets de ce setup.
 
 ## Un Liveset
 
@@ -37,7 +49,7 @@ morceau), **Tonalité** (Camelot).
 
 ### Pistes
 
-Une façade par machine des Machines du liveset, disposée comme sur la machine. Cliquez une
+Une façade par machine du setup, disposée comme sur la machine. Cliquez une
 case libre pour ajouter une piste, une case utilisée pour la modifier :
 
 - **Où elle se trouve** : cliquez une autre case pour la déplacer (sur une autre machine
@@ -65,7 +77,7 @@ Une ligne par section. Sur chaque ligne :
   macros et sa montée ;
 - **Macros** : les macros de la section et ses surcharges de slots.
 
-Une machine hors des Machines du liveset s'affiche *absente du setup*.
+Une machine hors du setup s'affiche *absente du setup*.
 
 ### Le dialogue de section
 

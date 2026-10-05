@@ -8,12 +8,12 @@ pattern, comment on mute ses pistes, et quel CC pilote chaque paramètre. Les pr
 une bibliothèque commune à tous les Livesets. Rien n'est lié à une marque : le player ne
 connaît que ce que disent les profils. Voir [Profils de machines](devices.md).
 
-## Machines du liveset
+## Setup
 
-Les **Machines du liveset** sont un setup : les machines que vous emmenez, dans l'ordre où
+Un **setup** est un rig : les machines que vous emmenez, dans l'ordre où
 elles apparaissent dans l'éditeur et sur le norns, et celle qui est **maître d'horloge** (les
-autres suivent). Plusieurs Livesets peuvent partager les mêmes machines. Une machine absente
-des machines du Liveset qui joue ne joue aucun rôle dans le live : ses pistes restent dans les
+autres suivent). Plusieurs Livesets peuvent partager le même setup. Une machine absente
+du setup du Liveset qui joue ne joue aucun rôle dans le live : ses pistes restent dans les
 morceaux (au cas où elle reviendrait), affichées *absente du setup*, mais aucune section,
 transition, coupe, macro ou montée n'y touche.
 
