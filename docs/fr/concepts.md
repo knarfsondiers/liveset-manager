@@ -57,6 +57,7 @@ Une **section** (intro, break, drop…) dit, pour un moment d'un morceau :
 ## Macros et slots
 
 Une **macro** bouge plusieurs paramètres à la fois, chacun entre son min et son max. Les
-macros appartiennent au Liveset ou à une section. **16 slots** disent quelle macro bouge
-chaque potard du contrôleur ; une section peut surcharger n'importe quel slot. Voir
+macros appartiennent au Liveset, à un morceau ou à une section. **16 slots** disent quelle
+macro bouge chaque potard du contrôleur ; un morceau peut surcharger n'importe quel slot du
+Liveset, une section n'importe quel slot du morceau. Voir
 [Jouer en live](playing.md#macros).

@@ -25,6 +25,8 @@ Pour passer des Livesets du norns à l'app de bureau et inversement (ou d'un ord
 autre), utilisez **Exporter** sur la page Livesets : sur un Liveset, ou **Exporter le setup** sur un setup. Le fichier (`<nom>.liveset.json`) contient les machines (appareils,
 ordre, rôle d'horloge), les profils des machines utilisées par les Livesets, et les Livesets.
 Les préréglages de macros, les réglages et l'affectation des contrôleurs restent sur place.
+Un morceau seul s'exporte en `<titre>.song.json` : voir
+[Exporter et importer un morceau](editor.md#exporter-et-importer-un-morceau).
 
 De l'autre côté, **Importer…** montre ce qu'apporte le fichier avant de rien changer :
 

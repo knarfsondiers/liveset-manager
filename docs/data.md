@@ -23,7 +23,8 @@ refuses a save made from an outdated copy.
 To move Livesets between norns and the desktop app (or between two computers), use
 **Export** on the Livesets page: on one Liveset, or **Export the setup** on a setup. The file (`<name>.liveset.json`) carries the machines (devices, order, clock
 role), the profiles of the devices the Livesets use, and the Livesets. Macro presets,
-settings and the controller mapping stay where they are.
+settings and the controller mapping stay where they are. A single song exports as
+`<title>.song.json`: see [Export and import a song](editor.md#export-and-import-a-song).
 
 On the other side, **Import…** shows what the file brings before anything changes:
 

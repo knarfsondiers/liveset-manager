@@ -86,9 +86,10 @@ allumé veut dire que le groupe joue.
 
 Une macro bouge plusieurs paramètres à la fois, chacun entre son min et son max, quand vous
 tournez son potard (ou E3 sur la page MACROS). Les slots suivent la section qui joue : les
-macros du Liveset, surchargées par celles de la section. Les potards motorisés et les
-couronnes de LED reçoivent la valeur de chaque slot au changement de section. Sur la page
-MACROS du norns, `P` marque une macro du Liveset et `S` une macro de section.
+macros du Liveset, surchargées par celles du morceau, surchargées par celles de la section.
+Les potards motorisés et les couronnes de LED reçoivent la valeur de chaque slot au
+changement de section. Sur la page MACROS du norns, `P` marque une macro du Liveset, `M` une
+macro de morceau et `S` une macro de section.
 
 ## Snapshots
 

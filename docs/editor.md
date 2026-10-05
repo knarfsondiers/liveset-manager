@@ -37,13 +37,16 @@ page lists the Livesets on this setup.
 - **Add song**: a title, then the song page opens.
 - **Liveset macros**: the macros of the whole Liveset and their 16 slots
   (see [Macros](#macros)).
+- **Export** on a song row, and **Import a song…** next to Add song: see
+  [Export and import a song](#export-and-import-a-song).
 - **Tempo gap accepted for transitions**: ± n BPM. A song further than this from the one
   playing is marked `!` on norns (out of tempo).
 
 ## A song
 
 At the top: title, **BPM**, **Mutes land** (the Liveset's setting, or one for this song),
-**Key** (Camelot).
+**Key** (Camelot). The header also has **Song macros (n)** (outlined in the song colour when
+the song sets macros or slots) and **Export the song**.
 
 ### Tracks
 
@@ -87,12 +90,17 @@ A device outside the setup shows as *not in the setup*.
 
 ## Macros
 
-Two pages: the Liveset's (from the Liveset page) and each section's (from a section row).
+Three levels, three pages: the Liveset's (from the Liveset page), the song's (**Song macros
+(n)** in the song header) and each section's (from a section row). Slots cascade: a song
+overrides the Liveset slots it sets, a section overrides the song's.
 
 - **Slots**: 16 slots, two rows of 8 (two pages of a Roto-Control, one of an E16). Each
-  slot shows the name of its macro and whether it comes from the Liveset (blue) or the
-  section (orange). On a section page, a slot left on **= Liveset** keeps the Liveset's
-  macro; **— empty** leaves the knob idle in this section.
+  slot shows the name of its macro and where it comes from: Liveset (instrument colour),
+  song (drums colour, yellow) or section (bass colour). A slot left on **= Liveset** (song
+  page) or **= Song** (section page) inherits; **— empty** leaves the knob idle.
+- **Song page**: same layout as the Liveset's: slots, the song's own macros, the Liveset
+  macros usable here, presets. The section page lists the song's and the Liveset's macros
+  usable there. A build-up lane can use a section, song or Liveset macro.
 - **Macros**: a name, then parameters: device, track, parameter (or *Other CC…*), min, max.
   Duplicate and delete per macro. **New macro** takes the first free slot.
 - **Take from another section** (section page): adds the macros of another section, and
@@ -100,6 +108,31 @@ Two pages: the Liveset's (from the Liveset page) and each section's (from a sect
 - **Presets**: shared by every Liveset. **Add its macros** adds a preset's macros to the
   ones already there (a preset of 3 and one of 4 make 7, in the free slots). **Save these
   macros as a preset…** stores the page's macros under a name.
+- **Delete** a macro: the slots and build-up lanes below it that pointed at it are emptied
+  too (unless they have their own macro with that id).
+
+## Export and import a song
+
+**Export** on a song row of a Liveset page, or **Export the song** on the song page,
+downloads `<title>.song.json` (format `liveset-manager-song`): the song, the profiles of the
+devices it uses, and its setup's devices. The Liveset macros the song relies on (in its
+slots, its sections' slots, its build-up lanes, and the Liveset slots it inherits) are put
+inside it as song macros, the inherited Liveset slots being copied into the song's slots: the
+song plays the same in a Liveset that lacks them. Snapshots are not exported.
+
+**Import a song…** (next to Add song): choose the file. The dialog shows where it comes
+from (Liveset, setup, sections, macros), its name in this Liveset (a `(2)` suffix when the
+title exists), and for each device it uses:
+
+- *added to the library* (profile from the file);
+- *same profile here*;
+- *profile differs here* (the one here is kept);
+- *profile from here* (not in the file);
+- *unknown here and not in the file*;
+- *not in this setup*, with a link to **Edit the setup**: devices not in the setup play
+  nothing until you add them.
+
+Importing adds the song at the end of the Liveset (new song id) and opens it.
 
 ## Devices
 

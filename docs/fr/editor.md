@@ -39,13 +39,16 @@ proposé que s'il ne contient aucun Liveset. La page liste les Livesets de ce se
 - **Ajouter le morceau** : un titre, puis la page du morceau s'ouvre.
 - **Macros du Liveset** : les macros de tout le Liveset et leurs 16 slots
   (voir [Macros](#macros)).
+- **Exporter** sur une ligne de morceau, et **Importer un morceau…** à côté d'Ajouter le
+  morceau : voir [Exporter et importer un morceau](#exporter-et-importer-un-morceau).
 - **Écart de tempo accepté pour les transitions** : ± n BPM. Un morceau plus éloigné que ça de
   celui qui joue est marqué `!` sur le norns (hors tempo).
 
 ## Un morceau
 
 En haut : titre, **BPM**, **Les mutes tombent** (le réglage du Liveset, ou un propre à ce
-morceau), **Tonalité** (Camelot).
+morceau), **Tonalité** (Camelot). L'en-tête porte aussi **Macros du morceau (n)** (cerné de
+la couleur du morceau quand il règle des macros ou des slots) et **Exporter le morceau**.
 
 ### Pistes
 
@@ -93,13 +96,20 @@ Une machine hors du setup s'affiche *absente du setup*.
 
 ## Macros
 
-Deux pages : celle du Liveset (depuis la page du Liveset) et celle de chaque section (depuis
-une ligne de section).
+Trois niveaux, trois pages : celle du Liveset (depuis la page du Liveset), celle du morceau
+(**Macros du morceau (n)** dans l'en-tête du morceau) et celle de chaque section (depuis une
+ligne de section). Les slots se superposent : un morceau surcharge les slots du Liveset qu'il
+règle, une section ceux du morceau.
 
 - **Slots** : 16 slots, deux rangées de 8 (deux pages d'un Roto-Control, une d'un E16). Chaque
-  slot affiche le nom de sa macro et indique si elle vient du Liveset (bleu) ou de la section
-  (orange). Sur la page d'une section, un slot laissé sur **= Liveset** garde la macro du
-  Liveset ; **— vide** laisse le potard inactif dans cette section.
+  slot affiche le nom de sa macro et d'où elle vient : Liveset (couleur des instrus), morceau
+  (couleur des drums, jaune) ou section (couleur de la basse). Un slot laissé sur **= Liveset**
+  (page du morceau) ou **= Morceau** (page de la section) hérite ; **— vide** laisse le potard
+  inactif.
+- **Page du morceau** : même disposition que celle du Liveset : slots, macros propres au
+  morceau, macros du Liveset utilisables ici, préréglages. La page d'une section liste les
+  macros du morceau et du Liveset utilisables là. Une voie de montée peut utiliser une macro
+  de section, de morceau ou du Liveset.
 - **Macros** : un nom, puis des paramètres : machine, piste, paramètre (ou *Autre CC…*), min,
   max. Dupliquer et supprimer pour chaque macro. **Nouvelle macro** prend le premier slot
   libre.
@@ -109,6 +119,32 @@ une ligne de section).
   préréglage à celles déjà là (un préréglage de 3 et un de 4 font 7, rangées dans les slots
   libres). **Enregistrer ces macros comme préréglage…** garde les macros de la page sous un
   nom.
+- **Supprimer** une macro : les slots et voies de montée en dessous qui pointaient dessus sont
+  vidés aussi (sauf s'ils ont leur propre macro avec ce même id).
+
+## Exporter et importer un morceau
+
+**Exporter** sur une ligne de morceau de la page d'un Liveset, ou **Exporter le morceau** sur
+la page du morceau, télécharge `<titre>.song.json` (format `liveset-manager-song`) : le
+morceau, les profils des machines qu'il utilise, et les machines de son setup. Les macros du
+Liveset dont le morceau dépend (dans ses slots, les slots de ses sections, ses voies de montée,
+et les slots du Liveset dont il hérite) y sont placées comme macros du morceau, les slots du
+Liveset hérités étant copiés dans les slots du morceau : le morceau joue pareil dans un
+Liveset qui ne les a pas. Les snapshots ne sont pas exportés.
+
+**Importer un morceau…** (à côté d'Ajouter le morceau) : choisissez le fichier. La fenêtre
+montre d'où il vient (Liveset, setup, sections, macros), son nom dans ce Liveset (un suffixe
+`(2)` si le titre existe), et pour chaque machine qu'il utilise :
+
+- *ajoutée à la bibliothèque* (profil du fichier) ;
+- *même profil ici* ;
+- *profil différent ici* (celui d'ici est gardé) ;
+- *profil d'ici* (absente du fichier) ;
+- *inconnue ici et absente du fichier* ;
+- *absente de ce setup*, avec un lien **Modifier le setup** : une machine absente du setup ne
+  joue rien tant que vous ne l'y ajoutez pas.
+
+L'import ajoute le morceau à la fin du Liveset (nouvel id de morceau) et l'ouvre.
 
 ## Machines
 

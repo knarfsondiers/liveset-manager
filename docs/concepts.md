@@ -54,6 +54,7 @@ A **section** (intro, break, drop…) says, for one moment of a song:
 ## Macros and slots
 
 A **macro** moves several parameters at once, each between its own min and max. Macros
-belong to the Liveset or to one section. **16 slots** say which macro each knob of the
-controller moves; a section can override any slot. See
+belong to the Liveset, to one song or to one section. **16 slots** say which macro each knob
+of the controller moves; a song can override any slot of the Liveset, a section any slot of
+the song. See
 [Playing live](playing.md#macros).

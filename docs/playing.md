@@ -81,9 +81,9 @@ brings every cut group back. On a controller, a lit button means the group plays
 
 A macro moves several parameters at once, each between its own min and max, when you turn
 its knob (or E3 on the MACROS page). The slots follow the section playing: the Liveset's
-macros, overridden by the section's. Motorised knobs and LED rings are sent the value of
-each slot when the section changes. On the norns MACROS page, `P` marks a Liveset macro and
-`S` a section macro.
+macros, overridden by the song's, overridden by the section's. Motorised knobs and LED rings
+are sent the value of each slot when the section changes. On the norns MACROS page, `P` marks
+a Liveset macro, `M` a song macro and `S` a section macro.
 
 ## Snapshots
 
