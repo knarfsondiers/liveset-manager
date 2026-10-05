@@ -1687,6 +1687,7 @@ function viewGuide() {
   };
   const STEPS = ["machines", "category", "project", "song", "macros", "controllers", "norns"];
   const HREF = { machines: "#/machines", controllers: "#/controllers", project: "#/" };
+  if (S.live) HREF.norns = "#/live"; // the desktop app: the last step is the Live page
   const feature = (f) => {
     const box = h("section", { class: "plate feature" },
       h("h3", {}, t("guide.f." + f.k)),
