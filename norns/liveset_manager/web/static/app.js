@@ -347,24 +347,141 @@ function conflictBanner() {
 }
 
 // ---------- view: projects ----------
+// ---------- view: livesets, grouped by setup ----------
+// A setup (a "category" in the data) is the devices you bring and which one sends the
+// clock; each Liveset is made on one setup and lives in its folder.
+function setupNames(list) { return [...new Set([...list.map((p) => p.category), ...Object.keys(S.categories)])].sort((a, b) => a.localeCompare(b)); }
+function setupChips(c) {
+  const used = categoryDevices(c);
+  return h("span", { class: "setup-devs" }, used.length
+    ? used.map((u) => h("span", { class: "chip dev up", title: (dev(u.id).name || u.id) + (u.clock === "master" ? " · " + t("clock.master") : "") }, u.id + (u.clock === "master" ? " ⏱" : "")))
+    : h("span", { class: "facts" }, t("category.nodevices")),
+    S.categories[c] ? null : h("span", { class: "hint" }, t("setup.unset")));
+}
+// a dialog asking for one name; onOk returns an error text to show, or nothing
+function nameDialog({ title, label, value, ok, onOk }) {
+  openDialog((close) => {
+    const input = h("input", { type: "text", value: value || "", required: true, autofocus: true });
+    const msg = h("p", { class: "warn", hidden: true });
+    return h("form", { class: "dlg", method: "dialog", onsubmit: async (e) => {
+      e.preventDefault();
+      const v = input.value.trim(); if (!v) return;
+      const err = await onOk(v);
+      if (err) { msg.hidden = false; msg.textContent = err; } else close();
+    } },
+      h("h2", {}, title), h("label", { class: "field" }, h("span", {}, label), input), msg,
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn quiet", type: "button", onclick: () => close() }, t("btn.cancel")),
+        h("button", { class: "btn primary", type: "submit" }, ok)));
+  });
+}
+// a new setup in one go: its name, its devices, its clock master
+function newSetupDialog(names) {
+  openDialog((close) => {
+    const picked = new Set();
+    let master = "";
+    const name = h("input", { type: "text", required: true, autofocus: true, placeholder: t("setup.name.ph") });
+    const box = h("div", { style: "display:grid;gap:14px" }), msg = h("p", { class: "warn", hidden: true });
+    function draw() {
+      const ids = S.deviceOrder.filter((id) => picked.has(id));
+      if (master && !picked.has(master)) master = "";
+      fill(box,
+        h("div", { class: "field" }, h("span", {}, t("setup.devices")),
+          S.deviceOrder.length ? h("div", { class: "checks setup-pick" }, S.deviceOrder.map((id) => h("label", {},
+            h("input", { type: "checkbox", checked: picked.has(id), onchange: (e) => {
+              if (e.target.checked) { picked.add(id); if (!master && dev(id).clock === "master") master = id; } else picked.delete(id);
+              draw();
+            } }), h("strong", {}, id), " ", dev(id).name || "")))
+            : h("p", { class: "empty" }, t("category.nodevices")),
+          h("p", { class: "hint", style: "margin:0" }, t("category.library"), " ", h("a", { href: "#/machines", onclick: () => close() }, t("nav.machines")))),
+        ids.length ? h("label", { class: "field" }, h("span", {}, t("setup.master")),
+          h("select", { onchange: (e) => { master = e.target.value; } },
+            h("option", { value: "", selected: !master }, t("setup.nomaster")),
+            ids.map((id) => h("option", { value: id, selected: id === master }, id + " " + (dev(id).name || ""))))) : null);
+    }
+    draw();
+    async function create(e) {
+      e.preventDefault();
+      const n = name.value.trim();
+      const err = !n ? null : names.includes(n) ? t("error.category_exists") : !picked.size ? t("setup.pick") : null;
+      if (!n) return;
+      if (err) { msg.hidden = false; msg.textContent = err; return; }
+      S.categories[n] = { devices: S.deviceOrder.filter((id) => picked.has(id)).map((id) => ({ id,
+        clock: id === master ? "master" : dev(id).clock === "none" ? "none" : "follower" })) };
+      await saveCategories();
+      close(); viewProjects();
+    }
+    return h("form", { class: "dlg", method: "dialog", onsubmit: create },
+      h("h2", {}, t("setup.new")),
+      h("p", { class: "hint", style: "margin:0" }, t("setup.new.intro")),
+      h("label", { class: "field" }, h("span", {}, t("setup.name")), name),
+      box, msg,
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn quiet", type: "button", onclick: () => close() }, t("btn.cancel")),
+        h("button", { class: "btn primary", type: "submit" }, t("setup.create"))));
+  });
+}
+// the devices a Liveset plays on: its tracks, its macros, its build-ups
+function projectDevices(p) {
+  const out = new Set();
+  const macros = (ms) => (ms || []).forEach((m) => (m.targets || []).forEach((tg) => tg.device && out.add(tg.device)));
+  macros(p.macros);
+  for (const s of p.songs || []) {
+    for (const tr of s.tracks || []) out.add(tr.device);
+    for (const x of s.sections || []) {
+      macros(x.macros);
+      for (const l of (x.buildup && x.buildup.lanes) || []) if (!l.macro && l.device) out.add(l.device);
+    }
+  }
+  return out;
+}
+async function moveDialog(p, names) {
+  const others = names.filter((c) => c !== p.category);
+  let proj;
+  try { proj = await api("GET", "project?c=" + encodeURIComponent(p.category) + "&p=" + encodeURIComponent(p.name)); } catch (e) { return alert(errText(e)); }
+  const needs = [...projectDevices(proj)];
+  openDialog((close) => {
+    let to = others[0] || "";
+    const warn = h("p", { class: "warn" }), msg = h("p", { class: "warn", hidden: true });
+    function check() {
+      const have = categoryDevices(to).map((u) => u.id);
+      const missing = needs.filter((d) => !have.includes(d));
+      warn.hidden = !missing.length;
+      warn.textContent = t("move.missing", { devices: missing.join(", ") });
+    }
+    if (to) check();
+    return h("form", { class: "dlg", method: "dialog", onsubmit: async (e) => {
+      e.preventDefault();
+      if (!to) return close();
+      try {
+        await api("POST", "project/rename", { category: p.category, name: p.name, to_category: to, to_name: p.name });
+        close(); viewProjects();
+      } catch (err) { msg.hidden = false; msg.textContent = errText(err); }
+    } },
+      h("h2", {}, t("move.title", { name: p.name })),
+      others.length ? [
+        h("label", { class: "field" }, h("span", {}, t("move.to")),
+          h("select", { onchange: (e) => { to = e.target.value; check(); } }, others.map((c) => h("option", { value: c }, c + " — " + (categoryDevices(c).map((u) => u.id).join(" · ") || t("category.nodevices")))))),
+        warn] : h("p", { class: "empty" }, t("move.none")),
+      msg,
+      h("div", { class: "dlg-actions" },
+        h("button", { class: "btn quiet", type: "button", onclick: () => close() }, t("btn.cancel")),
+        others.length ? h("button", { class: "btn primary", type: "submit" }, t("move.ok")) : null));
+  });
+}
+
 async function viewProjects() {
   crumbs([{ label: t("nav.projects") }]);
   setSave("");
   let list;
   try { list = await api("GET", "projects"); } catch (e) { return showError(e); }
-  const cats = [...new Set(list.map((p) => p.category))];
+  const names = setupNames(list);
 
-  const catInput = h("input", { type: "text", list: "cats", placeholder: t("projects.category"), required: true });
-  const nameInput = h("input", { type: "text", placeholder: t("projects.name"), required: true });
-  const msg = h("p", { class: "warn", hidden: true });
-  async function create(ev) {
-    ev.preventDefault();
-    try {
-      const c = catInput.value.trim();
-      await api("POST", "project/create", { category: c, name: nameInput.value.trim() });
-      // a new category: choose its devices first
-      location.hash = cats.includes(c) ? link.project(c, nameInput.value.trim()) : link.category(c) + "?new";
-    } catch (e) { msg.hidden = false; msg.textContent = errText(e); }
+  function newLiveset(c) {
+    nameDialog({ title: t("setup.newliveset.title", { setup: c }), label: t("projects.name"), ok: t("projects.create"), onOk: async (n) => {
+      try { await api("POST", "project/create", { category: c, name: n }); } catch (e) { return errText(e); }
+      location.hash = link.project(c, n);
+    } });
   }
   async function act(kind, p) {
     try {
@@ -372,40 +489,46 @@ async function viewProjects() {
         return confirmDialog({ title: t("confirm.delete"), ok: t("projects.delete"), text: t("projects.delete.confirm", { name: p.name }), onOk: async () => {
           try { await api("POST", "project/delete", { category: p.category, name: p.name }); viewProjects(); } catch (e) { alert(errText(e)); }
         } });
-      } else {
-        const to = prompt(t("projects." + kind + ".prompt"), kind === "duplicate" ? t("project.copyof", { name: p.name }) : p.name);
-        if (!to || to.trim() === p.name) return;
-        await api("POST", "project/" + kind, { category: p.category, name: p.name, to_category: p.category, to_name: to.trim() });
       }
-      viewProjects();
+      nameDialog({ title: t("projects." + kind), label: t("projects." + kind + ".prompt"), ok: t("projects." + kind),
+        value: kind === "duplicate" ? t("project.copyof", { name: p.name }) : p.name, onOk: async (to) => {
+          if (to === p.name) return kind === "duplicate" ? t("error.project_exists") : null;
+          try { await api("POST", "project/" + kind, { category: p.category, name: p.name, to_category: p.category, to_name: to }); } catch (e) { return errText(e); }
+          viewProjects();
+        } });
     } catch (e) { alert(errText(e)); }
   }
 
-  const groups = cats.map((c) => h("section", {},
-    h("div", { class: "group-head" },
-      h("h2", { class: "group-title" }, c),
-      h("span", { class: "facts" }, categoryDevices(c).map((u) => u.id).join(" · ") || t("category.nodevices")),
-      h("a", { class: "btn quiet small", href: link.category(c) }, t("category.machines")),
-      h("button", { class: "btn quiet small", title: t("export.group.hint"), onclick: () => exportFile(c) }, t("export.group"))),
-    h("ul", { class: "rows plate" }, list.filter((p) => p.category === c).map((p) => h("li", {},
-      h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
-      h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })),
-      h("button", { class: "btn quiet small", onclick: () => act("rename", p) }, t("projects.rename")),
-      h("button", { class: "btn quiet small", onclick: () => act("duplicate", p) }, t("projects.duplicate")),
-      h("button", { class: "btn quiet small", onclick: () => exportFile(p.category, p.name) }, t("export.one")),
-      h("button", { class: "btn quiet small danger", onclick: () => act("delete", p) }, t("projects.delete")),
-    )))));
+  const groups = names.map((c) => {
+    const mine = list.filter((p) => p.category === c);
+    return h("section", { class: "setup-card plate" },
+      h("div", { class: "setup-card-head" },
+        h("span", { class: "setup-tag" }, t("setup.word")),
+        h("h2", { class: "group-title" }, h("a", { href: link.category(c) }, c)),
+        setupChips(c),
+        h("span", { class: "live-spacer" }),
+        h("a", { class: "btn quiet small", href: link.category(c) }, t("setup.edit")),
+        mine.length ? h("button", { class: "btn quiet small", title: t("export.group.hint"), onclick: () => exportFile(c) }, t("export.group")) : null),
+      mine.length ? h("ul", { class: "rows" }, mine.map((p) => h("li", {},
+        h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
+        h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })),
+        h("button", { class: "btn quiet small", onclick: () => act("rename", p) }, t("projects.rename")),
+        h("button", { class: "btn quiet small", onclick: () => act("duplicate", p) }, t("projects.duplicate")),
+        h("button", { class: "btn quiet small", onclick: () => moveDialog(p, names) }, t("projects.move")),
+        h("button", { class: "btn quiet small", onclick: () => exportFile(p.category, p.name) }, t("export.one")),
+        h("button", { class: "btn quiet small danger", onclick: () => act("delete", p) }, t("projects.delete")),
+      ))) : h("p", { class: "empty" }, t("setup.noliveset")),
+      h("div", {}, h("button", { class: "btn small", onclick: () => newLiveset(c) }, "+ " + t("setup.newliveset"))));
+  });
 
   mount(
     h("h1", { class: "page-title" }, t("projects.title")),
     h("p", { class: "sub" }, t("projects.intro"), " ", h("a", { href: "#/guide" }, t("projects.guide"))),
-    list.length ? groups : h("p", { class: "empty plate" }, t("projects.empty")),
-    h("form", { class: "inline-form", onsubmit: create },
-      h("datalist", { id: "cats" }, cats.map((c) => h("option", { value: c }))),
-      catInput, nameInput, h("button", { class: "btn primary", type: "submit" }, t("projects.create"))),
-    msg,
-    h("div", { class: "inline-form" }, h("button", { class: "btn", onclick: pickImport }, t("import.button")),
+    h("div", { class: "inline-form" },
+      h("button", { class: "btn primary", onclick: () => newSetupDialog(names) }, "+ " + t("setup.new")),
+      h("button", { class: "btn", onclick: pickImport }, t("import.button")),
       h("span", { class: "hint" }, t("import.hint"))),
+    names.length ? groups : h("p", { class: "empty plate" }, t("projects.empty")),
   );
 }
 
@@ -494,7 +617,7 @@ async function importDialog(b, target) {
 // ---------- view: project ----------
 function viewProject() {
   const P = S.project;
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: P.category, href: link.category(P.category) }, { label: P.name }]);
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("setup.named", { name: P.category }), href: link.category(P.category) }, { label: P.name }]);
   if (!S.dirty && !S.conflict) setSave("saved");
 
   const title = h("input", { type: "text", placeholder: t("project.newsong"), required: true });
@@ -1173,11 +1296,12 @@ async function saveCategories() {
   try { await api("PUT", "categories", { version: 1, categories: S.categories }); setSave("saved"); }
   catch (e) { setSave("failed"); alert(errText(e)); }
 }
-function viewCategory(c) {
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: c }]);
+async function viewCategory(c) {
+  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("setup.named", { name: c }) }]);
   setSave("");
-  const fresh = location.hash.endsWith("?new");
-  // editing starts from what the category uses now (the whole library if never set)
+  let list = [];
+  try { list = (await api("GET", "projects")).filter((p) => p.category === c); } catch (e) { return showError(e); }
+  // editing starts from what the setup uses now (the whole library if never set)
   const used = categoryDevices(c).map((u) => ({ ...u }));
   const others = () => S.deviceOrder.filter((id) => !used.some((u) => u.id === id));
   const box = h("div", {});
@@ -1187,7 +1311,7 @@ function viewCategory(c) {
     saveCategories(); draw();
   }
   function draw() {
-    fill(box, 
+    fill(box,
       used.length ? h("ul", { class: "rows plate" }, used.map((u, i) => h("li", {},
         h("span", { class: "main-link" }, h("strong", {}, u.id), " ", dev(u.id).name || ""),
         h("label", { class: "readout inline" }, h("span", {}, t("category.clock")),
@@ -1200,6 +1324,7 @@ function viewCategory(c) {
         h("button", { class: "btn quiet small danger", onclick: () => { used.splice(i, 1); commit(); } }, t("category.remove")),
       ))) : h("p", { class: "empty plate" }, t("category.nodevices")),
       used.some((u) => u.clock === "master") ? null : h("p", { class: "warn" }, t("category.nomaster")),
+      S.categories[c] ? null : h("p", { class: "hint" }, t("setup.unset.long")),
       others().length ? h("div", { class: "inline-form" }, h("span", { class: "hint" }, t("category.add")),
         others().map((id) => h("button", { class: "btn small", onclick: () => { used.push({ id, clock: dev(id).clock === "master" && !used.some((u) => u.clock === "master") ? "master" : (dev(id).clock === "none" ? "none" : "follower") }); commit(); } },
           "+ " + id + " " + (dev(id).name || "")))) : null,
@@ -1207,11 +1332,32 @@ function viewCategory(c) {
     );
   }
   draw();
+  const rename = () => nameDialog({ title: t("setup.rename"), label: t("setup.name"), value: c, ok: t("projects.rename"), onOk: async (to) => {
+    if (to === c) return null;
+    try { await api("POST", "category/rename", { category: c, to }); } catch (e) { return errText(e); }
+    S.categories = (await api("GET", "categories")).categories || {};
+    location.hash = link.category(to);
+  } });
+  const remove = () => confirmDialog({ title: t("confirm.delete"), ok: t("setup.delete"), text: t("setup.delete.confirm", { name: c }), onOk: async () => {
+    try { await api("POST", "category/delete", { category: c }); } catch (e) { return alert(errText(e)); }
+    delete S.categories[c];
+    location.hash = "#/";
+  } });
   mount(
-    h("h1", { class: "page-title" }, c),
-    h("p", { class: "sub" }, t(fresh ? "category.intro.new" : "category.intro")),
+    h("div", { class: "setup-card-head" },
+      h("span", { class: "setup-tag" }, t("setup.word")),
+      h("h1", { class: "page-title" }, c),
+      h("span", { class: "live-spacer" }),
+      h("button", { class: "btn quiet small", onclick: rename }, t("projects.rename")),
+      list.length ? null : h("button", { class: "btn quiet small danger", onclick: remove }, t("setup.delete"))),
+    h("p", { class: "sub" }, t("category.intro")),
     box,
-    fresh ? h("p", {}, h("a", { class: "btn primary", href: "#/" }, t("btn.done"))) : null,
+    h("h2", { class: "group-title" }, t("setup.used")),
+    list.length ? h("ul", { class: "rows plate" }, list.map((p) => h("li", {},
+      h("a", { class: "main-link", href: link.project(p.category, p.name) }, p.name),
+      h("span", { class: "facts" }, p.songs === 1 ? t("projects.song") : t("projects.songs", { n: p.songs ?? "?" })))))
+      : h("p", { class: "empty plate" }, t("setup.noliveset")),
+    list.length ? h("p", { class: "hint" }, t("setup.delete.blocked")) : null,
   );
 }
 

@@ -593,6 +593,63 @@ class Handler(SimpleHTTPRequestHandler):
             os.replace(src, os.path.join(folder, "%s-%s.json" % (d["name"], time.strftime("%Y%m%d-%H%M%S"))))
         return 200, {"ok": True}
 
+    # ---- setups (a category: the devices a Liveset plays with) ----
+    def post_category_rename(self, q):
+        """A setup changes name: its folder, the name inside each of its Livesets, its
+        entry in categories.json and norns' last loaded Liveset."""
+        d = self.body()
+        old, new = check_name(d["category"]), check_name(d["to"])
+        with lock:
+            cpath = os.path.join(DATA, "categories.json")
+            cats = read_json(cpath) if os.path.exists(cpath) else {"version": 1, "categories": {}}
+            src, dst = os.path.join(DATA, old), os.path.join(DATA, new)
+            if os.path.exists(dst) or new in cats["categories"]:
+                raise ApiError(409, "category_exists")
+            if not os.path.isdir(src) and old not in cats["categories"]:
+                raise ApiError(404, "category_not_found")
+            if os.path.isdir(src):
+                os.rename(src, dst)
+                for f in os.listdir(dst):
+                    if f.endswith(".json"):
+                        path = os.path.join(dst, f)
+                        p = read_json(path)
+                        p["category"] = new
+                        write_json(path, p)
+            if old in cats["categories"]:
+                backup_file(cpath, "categories")
+                cats["categories"][new] = cats["categories"].pop(old)
+                write_json(cpath, cats)
+            last = os.path.join(DATA, "last.txt")
+            if os.path.exists(last):
+                with open(last, encoding="utf-8") as f:
+                    lines = f.read().split("\n")
+                if lines and lines[0] == old:
+                    lines[0] = new
+                    with open(last, "w", encoding="utf-8") as f:
+                        f.write("\n".join(lines))
+        return 200, {"ok": True}
+
+    def post_category_delete(self, q):
+        """Only an empty setup goes: its Livesets must be moved or deleted first."""
+        d = self.body()
+        name = check_name(d["category"])
+        with lock:
+            folder = os.path.join(DATA, name)
+            if os.path.isdir(folder):
+                if any(f.endswith(".json") for f in os.listdir(folder)):
+                    raise ApiError(409, "category_not_empty")
+                try:
+                    os.rmdir(folder)
+                except OSError:             # stray files: the folder stays, unlisted
+                    pass
+            cpath = os.path.join(DATA, "categories.json")
+            if os.path.exists(cpath):
+                cats = read_json(cpath)
+                if name in cats.get("categories", {}):
+                    backup_file(cpath, "categories")
+                    del cats["categories"][name]
+                    write_json(cpath, cats)
+        return 200, {"ok": True}
 
     def get_export(self, q):
         return 200, build_export(q.get("c"), q.get("p"))

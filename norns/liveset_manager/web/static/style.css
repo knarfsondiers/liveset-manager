@@ -493,3 +493,17 @@ input.num { width: 64px; }
 .live-col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .live-temp { margin-bottom: 16px; }
 .live-temp .rows li { flex-wrap: wrap; }
+
+/* Livesets page: one card per setup, its devices, its Livesets */
+.setup-card { display: grid; gap: 10px; padding: 14px 16px; margin-bottom: 16px; }
+.setup-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.setup-card-head .group-title, .setup-card-head .page-title { margin: 0; }
+.setup-card-head .group-title a { color: inherit; text-decoration: none; }
+.setup-card-head .group-title a:hover { text-decoration: underline; }
+.setup-tag { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft);
+  border: 1px solid var(--plate-edge); border-radius: 4px; padding: 1px 6px; }
+.setup-devs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.setup-devs .hint { margin-left: 4px; }
+.setup-card > .rows { margin: 0; border-top: 1px solid var(--plate-edge); padding-top: 4px; }
+.setup-card > .empty { margin: 0; }
+.setup-pick { display: grid; gap: 6px; }
