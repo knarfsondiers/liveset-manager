@@ -33,7 +33,8 @@ A **track** says where a part lives: device + track number. It also carries:
 
 - a **part** (role): kick, snare, hat, cymbal, perc, bass, lead, chords, pad, arp, vocal,
   fx, other. It is guessed from the name (a track called *Sub Kick* is a kick) and can be
-  set by hand. Transitions use it to bring in the same parts that were playing.
+  set by hand. Transitions use it: a beat comes with its kick, hats and percs, its accents
+  (snare, clap, cymbals) only where the same parts were playing.
 - a **mix group**: kick, bass, drums or instruments (its colour in the editor). Mix groups
   can be cut live.
 - a **nature**: auto, rhythmic, tonal or texture. Auto means kick and drums are rhythmic,

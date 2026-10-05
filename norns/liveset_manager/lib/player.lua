@@ -1441,14 +1441,18 @@ local entry_index = Player.entry_index
 -- * harmonic plan (keys match): A's tonal parts keep playing until their device
 --   moves to B.
 -- A device switches to B's pattern at its first layer; its other tracks of B stay
--- muted until their own layer. When a device switches, B only brings the parts
--- (roles) that were playing just before: no snare in A, no snare from B yet. The
--- parts A was not playing come in on a last step. When a part of B comes in, the
+-- muted until their own layer. B's beat comes with its groove (kick, hats, percs:
+-- a kick alone is too thin); its accents (snare, clap, cymbals) only if A was playing
+-- that part just before: no snare in A, no snare from B yet. Other parts A was not
+-- playing come in on a last step. When a part of B comes in, the
 -- same part of A is muted on the devices still playing A (no double kick).
 -- The rhythm layer starts on the device carrying B's kick.
 Player.transition = nil
 
 local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
+
+-- the parts of a beat that always come with it (Knarf, 05/10: a kick alone is too thin)
+local GROOVE = { kick = true, hat = true, perc = true }
 
 local function plan(A_live, B, e, harmonic)
   local sim = {}         -- device id -> { song, tracks, muted, pattern, b = true when on B }
@@ -1549,7 +1553,7 @@ local function plan(A_live, B, e, harmonic)
   end
 
   local LAYERS = {
-    { name = "rhythm", pred = function(t) return Player.layer(t) == "rhythm" and playing[Player.role(t)] end,
+    { name = "rhythm", pred = function(t) local r = Player.role(t) return Player.layer(t) == "rhythm" and (GROOVE[r] or playing[r]) end,
       first = function(t) return Player.role(t) == "kick" end },
     { name = "bass", pred = function(t) return Player.layer(t) == "bass" end },
     { name = "instrument", pred = function(t) return Player.layer(t) == "instrument" end },

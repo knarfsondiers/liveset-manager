@@ -64,9 +64,10 @@ beat, puis la basse, puis les instrus, puis le reste. Chaque étape attend K3 (o
   ce que leur machine passe à B.
 - **Transition rythmique** (tonalités qui se heurtent, ou forcée avec E3) : la première étape
   coupe les parties tonales de A ; seul le beat joue, puis B arrive.
-- **Ce que B amène** : quand une machine passe à B, elle n'amène que les parties (rôles) qui
-  jouaient juste avant — pas de snare de B si A n'en avait pas. Les parties que A ne jouait
-  pas arrivent à la dernière étape. Quand une partie de B entre, la même partie de A est
+- **Ce que B amène** : le beat de B arrive avec son groove — kick, hats et percs, s'ils jouent
+  dans la section d'arrivée de B. Ses accents (snare, clap, cymbales) n'arrivent avec le beat
+  que si A jouait cette partie juste avant — pas de snare de B si A n'en avait pas ; sinon ils
+  arrivent à la dernière étape, comme toute partie que A ne jouait pas. Quand une partie de B entre, la même partie de A est
   coupée sur les machines qui jouent encore A.
 - **Arrivée** : la section marquée *Les transitions arrivent ici*, sinon la première section
   de B où son kick joue (arriver sur une intro sans beat couperait le beat de A sans rien pour

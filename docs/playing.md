@@ -60,9 +60,10 @@ controller's *next* button).
   moves to B.
 - **Rhythmic transition** (clashing keys, or forced with E3): the first step mutes A's tonal
   parts; only the beat plays, then B comes in.
-- **What B brings**: when a device switches to B, it only brings the parts (roles) that were
-  playing just before — no snare from B if A had none. The parts A was not playing come in
-  on the last step. When a part of B comes in, the same part of A is muted on the devices
+- **What B brings**: B's beat comes with its groove — kick, hats and percs, when they play
+  in B's arrival section. Its accents (snare, clap, cymbals) come with the beat only if A was
+  playing that part just before — no snare from B if A had none; otherwise they come in on
+  the last step, like any other part A was not playing. When a part of B comes in, the same part of A is muted on the devices
   still playing A.
 - **Arrival**: the section marked *Transitions arrive here*, otherwise the first section of
   B where its kick plays (arriving on an intro without a beat would stop A's beat with
