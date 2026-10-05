@@ -373,15 +373,16 @@ function redraw()
       -- 4 x 4 pads: filled = stored, outline = empty, brightest = last recalled
       for k = 1, Player.SNAP_PADS do
         -- rows 14-52: the hint line (y 63) stays clear of the last row
-        local x, y = ((k - 1) % 4) * 16, 14 + ((k - 1) // 4) * 10
+        -- strokes sit on .5: a 1 px line on the pixels, not spread over two
+        local x, y = 2 + ((k - 1) % 4) * 16, 14 + ((k - 1) // 4) * 10
         local stored = Player.snap_at(k) ~= nil
         local level = (k == Player.snap_last) and 15 or (stored and 6 or 2)
         screen.level(level)
-        screen.rect(x + 2, y + 1, 11, 6)
-        if stored then screen.fill() else screen.stroke() end
+        if stored then screen.rect(x + 2, y + 1, 11, 6) screen.fill()
+        else screen.rect(x + 2.5, y + 1.5, 10, 5) screen.stroke() end
         if k == sel.snaps then
           screen.level(Player.snap_storing and (beat_blink and 15 or 4) or 15)
-          screen.rect(x, y - 1, 15, 10)
+          screen.rect(x + 0.5, y - 0.5, 14, 9)
           screen.stroke()
         end
       end
