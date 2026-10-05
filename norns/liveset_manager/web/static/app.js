@@ -2152,9 +2152,10 @@ function renderLive(st) {
       onclick: () => {
         if (LIVE.clearing) { if (p) liveAct("snap_clear", i + 1); LIVE.clearing = false; LIVE.key = ""; return; }
         liveAct("snap", i + 1);
-      } }, h("span", { class: "idx" }, i + 1), p ? h("span", { class: "facts" }, p.count + (p.mutes ? " · M" : "")) : null))),
+      } }, h("span", { class: "idx" }, i + 1), h("span", { class: "facts" }, p ? p.count + (p.mutes ? " · M" : "") : "+")))),
     h("p", { class: "hint", style: "margin:0" }, sn.storing ? t("live.snap.storing") : LIVE.clearing ? t("live.snap.clearing")
       : sn.morph ? t("live.snap.morph", { pad: sn.morph.pad, n: sn.morph.n, of: sn.morph.of }) : t("live.snap.hint")),
+    sn.storing || LIVE.clearing ? null : h("p", { class: "hint", style: "margin:0;font-size:12px" }, t("live.snap.what")),
     h("div", { class: "inline-form", style: "margin:0" },
       h("div", { class: "seg" }, ["instant", "grid", "morph"].map((m) => h("button", { class: "btn small" + (sn.mode === m ? " primary" : ""),
         onclick: () => liveAct("snap_set", "mode", m) }, t("live.snap.mode." + m)))),

@@ -8,8 +8,8 @@ knobs are mapped to **actions**:
 | Previous section / Next section | button | During a transition, *next* plays the next step; while a step waits for a device, it forces it. |
 | Cut kick / bass / drums / instruments | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
 | TEMP | button | First press catches, second press brings back. Lit while it listens. |
-| Store a snapshot (then a pad) | button | Lit while it waits for a pad. |
-| Snapshot pad 1–16 | button | Recalls the snapshot, or stores into it when Store was pressed just before. LED: bright (127) = last recalled or stored, dim (40) = stored, off = empty. |
+| Store a snapshot (then a pad) | button | Lit while it waits for a pad: the next pad pressed is overwritten. |
+| Snapshot pad 1–16 | button | Empty: stores the values of this moment into it. Stored: recalls it, or overwrites it when Store was pressed just before. LED: bright (127) = last recalled or stored, dim (40) = stored, off = empty. |
 | Macro slot 1–16 | knob | Absolute (0–127). Motorised knobs and LED rings follow the section. |
 
 Latching and momentary buttons both work: a latching button sends high then low on

@@ -557,7 +557,7 @@ function Player.on_control(port, ch, cc, val)
   if a.action == "snap" then
     -- a pad: recalls its snapshot, or stores into it when the store button was pressed
     if val > 0 then
-      if Player.snap_storing then Player.snap_store(a.pad) else Player.snap_recall(a.pad) end
+      Player.snap_press(a.pad)
     end
     return
   end
@@ -1048,6 +1048,12 @@ function Player.snap_clear(k)
   save_snaps()
   Player.feedback_snaps()
   Player.on_change()
+end
+
+-- a pad pressed: an empty one stores what is known now, a stored one recalls; after
+-- Store, any pad stores (it replaces what it held)
+function Player.snap_press(k)
+  if Player.snap_storing or not Player.snap_at(k) then Player.snap_store(k) else Player.snap_recall(k) end
 end
 
 function Player.toggle_snap_store()

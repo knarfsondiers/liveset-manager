@@ -43,8 +43,9 @@ It is off by default: while it is on, any device on the network can play the set
 - **Mix groups**: lit = the group plays; click to cut or bring back.
 - **Macros**: the 16 slots of the section playing, one slider each.
 - **Snapshots**: 16 pads (stored pads tinted, the last one lit, the one morphing blinks;
-  each shows its number of values). **Store** then a pad stores (replaces), **Clear** then
-  a pad empties it. Mode buttons **At once** / **On the grid** / **Morph** (with Morph: the
+  each shows its number of values, an empty one shows +). An **empty pad** stores the values
+  of this moment, a **stored pad** recalls; **Replace…** then a pad overwrites it, **Clear**
+  then a pad empties it. Mode buttons **At once** / **On the grid** / **Morph** (with Morph: the
   length and the curve), checkbox **Store with the mutes**. Progress: *Morphing to pad N:
   bar n/of*. See [Snapshots](playing.md#snapshots).
 - **Footer**: the devices (connected or not, ⏱ = clock master, *no echo*), the controllers,

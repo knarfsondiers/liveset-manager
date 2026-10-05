@@ -8,8 +8,8 @@ et potards sont affectés à des **actions** :
 | Section précédente / Section suivante | bouton | Pendant une transition, *suivante* joue l'étape suivante ; quand une étape attend une machine, elle la force. |
 | Couper kick / basse / drums / instrus | bouton | CC : haut = le groupe joue, bas = coupé (un bouton à bascule allumé veut dire que le groupe joue). Note : chaque appui bascule. La LED renvoie l'état. |
 | TEMP | bouton | Un premier appui retient, le second remet. Allumé tant qu'il écoute. |
-| Mémoriser un snapshot (puis un pad) | bouton | Allumé tant qu'il attend un pad. |
-| Pad de snapshot 1–16 | bouton | Rappelle le snapshot, ou le mémorise si Mémoriser vient d'être appuyé. LED : vive (127) = dernier rappelé ou mémorisé, faible (40) = mémorisé, éteinte = vide. |
+| Mémoriser un snapshot (puis un pad) | bouton | Allumé tant qu'il attend un pad : le prochain pad appuyé est écrasé. |
+| Pad de snapshot 1–16 | bouton | Vide : y mémorise les valeurs du moment. Plein : le rappelle, ou l'écrase si Mémoriser vient d'être appuyé. LED : vive (127) = dernier rappelé ou mémorisé, faible (40) = mémorisé, éteinte = vide. |
 | Slot de macro 1–16 | potard | Absolu (0–127). Les potards motorisés et les couronnes de LED suivent la section. |
 
 Les boutons à bascule et les boutons momentanés marchent tous les deux : un bouton à bascule

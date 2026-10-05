@@ -82,7 +82,7 @@ function ACT.macro(k, v)
   end
 end
 -- snapshots: a pad recalls (or stores while Store is on), Store, clear, settings
-function ACT.snap(k) if Player.snap_storing then Player.snap_store(k) else Player.snap_recall(k) end end
+function ACT.snap(k) Player.snap_press(k) end
 function ACT.snap_store() Player.toggle_snap_store() end
 function ACT.snap_clear(k) Player.snap_clear(k) end
 function ACT.snap_set(key, value)

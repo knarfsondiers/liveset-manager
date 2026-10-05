@@ -16,7 +16,8 @@
 -- macros page: E3 move the macro,
 -- K3 TEMP on / off
 -- snapshots page: E2 pad, E3 mode,
--- K3 recall, K2 then K3 store
+-- K3 empty pad: store, else recall;
+-- K2 then K3: store over a pad
 -- sections: K2 stops a build-up
 --
 -- edit the set in a browser:
@@ -402,7 +403,8 @@ function redraw()
       end
       screen.level(Player.snap_storing and 15 or 3)
       screen.move(0, 63)
-      screen.text(Player.snap_storing and (t("sn_storing") .. " " .. sel.snaps .. "  " .. t("sn_cancel")) or t("sn_hint"))
+      screen.text(Player.snap_storing and (t("sn_storing") .. " " .. sel.snaps .. "  " .. t("sn_cancel"))
+        or (s and t("sn_hint") or t("sn_hint_empty")))
     end
   end
   if p == "controls" then
@@ -472,7 +474,7 @@ function key(n, z)
     elseif p == "macros" then
       Player.toggle_temp()
     elseif p == "snaps" and Player.song then
-      if Player.snap_storing then Player.snap_store(sel.snaps) else Player.snap_recall(sel.snaps) end
+      Player.snap_press(sel.snaps)
     end
   elseif n == 2 then
     if p == "transition" and Player.transition then

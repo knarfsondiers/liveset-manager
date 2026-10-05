@@ -13,7 +13,7 @@ back or cancels.
 | TRANSITION | pick a song, then play each step | abort | choose harmonic / rhythmic before the first step |
 | MIX | cut / bring back a group | learn a controller button for it | |
 | MACROS | TEMP on / off | | move the selected slot |
-| SNAPSHOTS | recall the selected pad (after **K2**: store into it) | arm Store, again to cancel | recall mode |
+| SNAPSHOTS | empty pad: store into it; stored pad: recall it (after **K2**: store over it) | arm Replace, again to cancel | recall mode |
 | CONTROLS | learn the selected action from a button | cancel learning | send its CC to a controller in learn mode |
 
 The header shows the song, BPM and a blinking beat (or *stopped*); `TEMP` appears on every
@@ -110,8 +110,9 @@ section's mute state; a cut mix group stays cut. [TEMP](#temp) and [build-ups](#
 catch what a recall moves (TEMP off brings those parameters back).
 
 On norns: **E2** selects the pad, **E3** the recall mode (at once, on the grid, morph 1…16
-bars), **K3** recalls. **K2** arms Store (the selected pad blinks), then **K3** stores into
-the selected pad (**K2** again cancels). A filled pad is stored, the brightest is the last
+bars). **K3** on an empty pad stores the values of this moment into it, on a stored pad
+recalls it. To overwrite a stored pad: **K2** (the selected pad blinks), then **K3** (**K2**
+again cancels). A filled pad is stored, the brightest is the last
 recalled or stored. The curve and the mutes are in PARAMS > Liveset Manager: *snapshot
 morph* and *snapshots keep mutes*. On a computer, see [Desktop app](desktop.md#the-live-page);
 on a controller, [Controllers](controllers.md).

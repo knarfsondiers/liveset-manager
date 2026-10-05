@@ -45,8 +45,9 @@ piloter le set.
 - **Groupes de mix** : allumé = le groupe joue ; cliquez pour couper ou remettre.
 - **Macros** : les 16 slots de la section qui joue, un curseur chacun.
 - **Snapshots** : 16 pads (pads mémorisés teintés, le dernier allumé, celui qui est en
-  progressif clignote ; chacun affiche son nombre de valeurs). **Mémoriser** puis un pad
-  mémorise (remplace), **Effacer** puis un pad le vide. Boutons de mode **Instantané** /
+  progressif clignote ; chacun affiche son nombre de valeurs, un pad vide affiche +). Un **pad
+  vide** mémorise les valeurs du moment, un **pad plein** se rappelle ; **Remplacer…** puis un
+  pad l'écrase, **Effacer** puis un pad le vide. Boutons de mode **Instantané** /
   **Quantifié** / **Progressif** (avec Progressif : la durée et la courbe), case **Mémoriser
   avec les mutes**. Progression : *Progressif vers le pad N : mesure n/de*. Voir
   [Snapshots](playing.md#snapshots).

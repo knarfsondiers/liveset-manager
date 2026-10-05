@@ -13,7 +13,7 @@ revient ou annule.
 | TRANSITION | choisir un morceau, puis jouer chaque étape | abandonner | choisir harmonique / rythmique avant la première étape |
 | MIX | couper / remettre un groupe | lui apprendre un bouton du contrôleur | |
 | MACROS | TEMP actif / inactif | | bouger le slot choisi |
-| SNAPSHOTS | rappeler le pad choisi (après **K2** : le mémoriser) | armer Mémoriser, encore pour annuler | mode de rappel |
+| SNAPSHOTS | pad vide : y mémoriser ; pad plein : le rappeler (après **K2** : l'écraser) | armer Remplacer, encore pour annuler | mode de rappel |
 | CONTROLES | apprendre l'action choisie depuis un bouton | annuler l'apprentissage | envoyer son CC à un contrôleur en mode learn |
 
 L'en-tête affiche le morceau, le BPM et un temps qui clignote (ou *arret*) ; `TEMP` apparaît
@@ -119,8 +119,9 @@ l'état de mute de la section ; un groupe de mix coupé reste coupé. [TEMP](#te
 [montées](#montées) retiennent ce qu'un rappel déplace (TEMP désactivé remet ces paramètres).
 
 Sur le norns : **E2** choisit le pad, **E3** le mode de rappel (instantané, quantifié,
-progressif 1…16 mesures), **K3** rappelle. **K2** arme Mémoriser (le pad choisi clignote),
-puis **K3** mémorise dans le pad choisi (**K2** encore annule). Un pad rempli est mémorisé, le
+progressif 1…16 mesures). **K3** sur un pad vide y mémorise les valeurs du moment, sur un pad
+plein le rappelle. Pour écraser un pad plein : **K2** (le pad choisi clignote), puis **K3**
+(**K2** encore annule). Un pad rempli est mémorisé, le
 plus brillant est le dernier rappelé ou mémorisé. La courbe et les mutes sont dans PARAMS >
 Liveset Manager : *snapshot morph* et *snapshots keep mutes*. Sur un ordinateur, voir
 [App de bureau](desktop.md#la-page-live) ; sur un contrôleur, [Contrôleurs](controllers.md).
