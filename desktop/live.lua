@@ -81,6 +81,13 @@ function ACT.macro(k, v)
     Player.feedback({ action = "macro", slot = k }, Player.macro_value[m.id])
   end
 end
+-- snapshots: a pad recalls (or stores while Store is on), Store, clear, settings
+function ACT.snap(k) if Player.snap_storing then Player.snap_store(k) else Player.snap_recall(k) end end
+function ACT.snap_store() Player.toggle_snap_store() end
+function ACT.snap_clear(k) Player.snap_clear(k) end
+function ACT.snap_set(key, value)
+  if key == "mode" or key == "curve" or key == "bars" or key == "mutes" then Player.set_snap(key, value) end
+end
 function ACT.projects() end   -- the state lists them anyway
 -- from a song page of the editor: that song on the Live page (loaded first if another
 -- Liveset plays); never in the middle of a transition
@@ -155,6 +162,18 @@ function Live.state()
       return a.cc < b.cc
     end)
     st.temp_items = items
+  end
+  -- snapshot pads of the song: stored or not, how many values, the last one recalled
+  if Player.song then
+    local pads = {}
+    for k = 1, Player.SNAP_PADS do
+      local s = Player.snap_at(k)
+      pads[k] = s and { count = s.count or 0, mutes = s.mutes and true or false } or false
+    end
+    local mp, mn, mof = Player.morph_progress()
+    st.snaps = { pads = pads, last = Player.snap_last, storing = Player.snap_storing,
+                 mode = Player.snap.mode, bars = Player.snap.bars, curve = Player.snap.curve, mutes = Player.snap.mutes,
+                 morph = mp and { pad = mp, n = mn, of = mof } or nil }
   end
   local phase, n, of = Player.buildup_progress()
   if phase then st.buildup = { phase = phase, n = n, of = of } end

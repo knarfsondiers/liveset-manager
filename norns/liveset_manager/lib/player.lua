@@ -31,6 +31,8 @@ Player.ACTIONS = {
   { action = "temp" },
 }
 for k = 1, Player.SLOTS do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "macro", slot = k } end
+Player.ACTIONS[#Player.ACTIONS + 1] = { action = "snap_store" }
+for k = 1, 16 do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "snap", pad = k } end
 Player.learning = nil    -- action waiting for a control to be moved
 Player.known = {}        -- "device|channel|cc" -> last value sent to or received from a device
 Player.slots = {}        -- slot -> macro, for the section playing (project slots, overridden by the section)
@@ -40,9 +42,10 @@ Player.buildup = nil     -- build-up running: { section, start, stop_at, phase =
 Player.hold = false      -- true while a build-up holds the devices stopped
 Player.controllers = {}  -- connected controller ports: vport -> name
 Player.controller_midi = {} -- vport -> midi connection (to teach a controller)
--- teach mode, channel 16: sections and cuts CC 102-107, TEMP 108, macro slots CC 70-85
--- (CC 120-127 are channel mode messages: never used)
+-- teach mode, channel 16: sections and cuts CC 102-107, TEMP 108, macro slots CC 70-85,
+-- snapshot pads CC 86-101, snapshot store 109 (CC 120-127 are channel mode messages: never used)
 Player.TEACH_CH, Player.TEACH_CC, Player.TEACH_MACRO_CC = 16, 102, 70
+Player.TEACH_SNAP_CC, Player.TEACH_STORE_CC = 86, 109
 Player.mute_quantize = 4   -- beats: mutes land on the next bar (1 = beat, 0 = at once)
 local LEAD = 1 / 24        -- send one clock tick early so a note on the beat is already muted
 
@@ -62,6 +65,10 @@ function Player.load_settings()
   local s = json.read(DATA .. "settings.json") or {}
   Player.mute_quantize = tonumber(s.mute_quantize) or 4
   Player.controls = s.controls or {}
+  Player.snap.mode = s.snap_mode or Player.snap.mode
+  Player.snap.bars = tonumber(s.snap_bars) or Player.snap.bars
+  Player.snap.curve = s.snap_curve or Player.snap.curve
+  if s.snap_mutes ~= nil then Player.snap.mutes = s.snap_mutes and true or false end
 end
 
 -- merge-write, so the web editor's settings (language…) are kept
@@ -155,6 +162,7 @@ function Player.load_project(category, name)
   Player.key = { category = category, name = name }
   Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
   Player.resolve_slots()
+  Player.load_snaps()
   if Player.project then
     Player.load_devices_for(category)
     local f = io.open(DATA .. "last.txt", "w")
@@ -201,7 +209,9 @@ function Player.select_song(i)
   Player.abort_buildup()
   Player.song = Player.project and Player.project.songs[i] or nil
   Player.current, Player.armed, Player.pending = nil, nil, {}
+  Player.snap_last, Player.morph, Player.snap_storing = nil, nil, false
   Player.resolve_slots()
+  Player.feedback_snaps()
 end
 
 -- ---------- MIDI ----------
@@ -287,6 +297,7 @@ function Player.connect()
   end
 
   Player.feedback_cuts()   -- controller buttons show which groups play
+  Player.feedback_snaps()
 
   -- the desktop app relays the clock itself, closer to the MIDI driver (on norns the
   -- master's event handler above does it): tell it who relays to whom
@@ -425,7 +436,7 @@ function Player.apply_device(id, st)
 end
 
 local function same_action(a, b)
-  return a.action == b.action and a.group == b.group and a.dir == b.dir and a.slot == b.slot
+  return a.action == b.action and a.group == b.group and a.dir == b.dir and a.slot == b.slot and a.pad == b.pad
 end
 
 -- light a controller's button to show a state (0 or 127) on the CC or note it sends:
@@ -491,6 +502,8 @@ end
 -- button on it, then send) and map that CC to the action
 function Player.teach_cc(action)
   if action.action == "macro" then return Player.TEACH_MACRO_CC + action.slot - 1 end
+  if action.action == "snap" then return Player.TEACH_SNAP_CC + action.pad - 1 end
+  if action.action == "snap_store" then return Player.TEACH_STORE_CC end
   for i, a in ipairs(Player.ACTIONS) do if same_action(a, action) then return Player.TEACH_CC + i - 1 end end
 end
 
@@ -507,6 +520,7 @@ function Player.teach(action)
   Player.save_setting("controls", Player.controls)
   if action.action == "cut" then Player.feedback(action, Player.cut[action.group] and 0 or 127) end
   if action.action == "temp" then Player.feedback(action, Player.temp and 127 or 0) end
+  if action.action == "snap" or action.action == "snap_store" then Player.feedback_snaps() end
   Player.on_change()
 end
 
@@ -538,6 +552,14 @@ function Player.on_control(port, ch, cc, val)
     if not a then return end
     Player.feedback_cuts()
     Player.feedback_slots()
+    Player.feedback_snaps()
+  end
+  if a.action == "snap" then
+    -- a pad: recalls its snapshot, or stores into it when the store button was pressed
+    if val > 0 then
+      if Player.snap_storing then Player.snap_store(a.pad) else Player.snap_recall(a.pad) end
+    end
+    return
   end
   if a.action == "macro" then
     local m = Player.slots[a.slot]
@@ -554,10 +576,11 @@ function Player.on_control(port, ch, cc, val)
       local on = val < 64
       if on ~= Player.cut[a.group] then Player.set_cut(a.group, on) end
     end
-  elseif a.action == "section" or a.action == "temp" then
+  elseif a.action == "section" or a.action == "temp" or a.action == "snap_store" then
     -- a latching button sends high then low on alternate presses: both are presses;
     -- a momentary one sends low on release, right after its high: not a press
-    local press = a.action == "section" and function() Player.step_section(a.dir) end or Player.toggle_temp
+    local press = a.action == "section" and function() Player.step_section(a.dir) end
+      or a.action == "temp" and Player.toggle_temp or Player.toggle_snap_store
     local now = util.time()
     if val > 0 then
       last_press[key] = now
@@ -930,6 +953,223 @@ function Player.buildup_progress()
     return "stop", math.min(B.stop_bars, math.floor((util.time() - B.paused_at) / B.pause * B.stop_bars) + 1), B.stop_bars
   end
   return "ramp", util.clamp(math.floor((clock.get_beats() - B.start) / 4) + 1, 1, B.bars), B.bars
+end
+
+-- ---------- snapshots ----------
+-- 16 pads per song. A snapshot keeps every value known at that moment on the setup's
+-- devices (sent by the player or seen coming back: the devices never tell their state),
+-- the macros' values and, when asked, the mutes. Recalled at once, on the mutes' grid,
+-- or morphed over 1 to 16 bars along a curve (mutes then land on the grid, never
+-- morphed). A parameter turned by hand during a morph is left to the hand.
+-- Kept next to the Liveset: <setup>/<Liveset>.snap (written by the player only).
+Player.SNAP_PADS = 16
+Player.snap = { mode = "grid", bars = 4, curve = "linear", mutes = false }   -- settings.json
+Player.SNAP_BARS = { 1, 2, 3, 4, 6, 8, 12, 16 }
+Player.snapdata = { songs = {} }
+Player.snap_storing = false   -- the next pad pressed stores instead of recalling
+Player.snap_last = nil        -- pad last recalled or stored, in this song
+Player.morph = nil            -- morph running: { pad, start, beats, ... }
+
+local function snap_path()
+  return Player.key and (DATA .. Player.key.category .. "/" .. Player.key.name .. ".snap")
+end
+
+function Player.load_snaps()
+  local p = snap_path()
+  Player.snapdata = (p and json.read(p)) or { songs = {} }
+  Player.snapdata.songs = Player.snapdata.songs or {}
+  Player.snap_last, Player.morph, Player.snap_storing = nil, nil, false
+end
+
+local function save_snaps()
+  local p = snap_path()
+  if p then Player.snapdata.version = 1 json.write(p, Player.snapdata) end
+end
+
+-- the pads of the song selected (nil without a song)
+function Player.snaps()
+  local song = Player.song
+  if not song then return nil end
+  local b = Player.snapdata.songs[song.id]
+  if not b then b = {} Player.snapdata.songs[song.id] = b end
+  return b
+end
+
+function Player.snap_at(k)
+  k = math.floor(tonumber(k) or 0)   -- 1, not 1.0: the pad's key is "1"
+  local b = Player.snaps()
+  return b and b[tostring(k)] or nil
+end
+
+local function mute_key(key)
+  local id, cc = key:match("^(.-)|%d+|(%d+)$")
+  local d = id and Player.devices[id]
+  return d and d.mute and d.mute.mode == "cc" and tonumber(cc) == d.mute.cc
+end
+
+-- pads light: bright = last recalled or stored, dim = stored, off = empty; the store
+-- button while it waits for a pad
+function Player.feedback_snaps()
+  for k = 1, Player.SNAP_PADS do
+    local v = (k == Player.snap_last) and 127 or (Player.snap_at(k) and 40 or 0)
+    Player.feedback({ action = "snap", pad = k }, v)
+  end
+  Player.feedback({ action = "snap_store" }, Player.snap_storing and 127 or 0)
+end
+
+function Player.snap_store(k)
+  k = math.floor(tonumber(k) or 0)
+  local b = Player.snaps()
+  if not b then return end
+  local values, n = {}, 0
+  for key, v in pairs(Player.known) do
+    local id = key:match("^(.-)|")
+    if Player.devices[id] and (Player.snap.mutes or not mute_key(key)) then values[key] = v n = n + 1 end
+  end
+  local macros = {}
+  for id, v in pairs(Player.macro_value) do macros[id] = v end
+  b[tostring(k)] = { values = values, macros = macros, mutes = Player.snap.mutes and true or false, count = n }
+  save_snaps()
+  Player.snap_storing, Player.snap_last = false, k
+  Player.feedback_snaps()
+  Player.on_change()
+end
+
+function Player.snap_clear(k)
+  k = math.floor(tonumber(k) or 0)
+  local b = Player.snaps()
+  if not (b and b[tostring(k)]) then return end
+  b[tostring(k)] = nil
+  if Player.snap_last == k then Player.snap_last = nil end
+  save_snaps()
+  Player.feedback_snaps()
+  Player.on_change()
+end
+
+function Player.toggle_snap_store()
+  Player.snap_storing = not Player.snap_storing
+  Player.feedback_snaps()
+  Player.on_change()
+end
+
+-- one value of a snapshot: TEMP and build-ups catch it like any other move; a mute
+-- also changes the section's state (a cut group stays cut)
+local function snap_send(key, v)
+  local id, ch, cc = key:match("^(.-)|(%d+)|(%d+)$")
+  local d = id and Player.devices[id]
+  if not d then return end
+  ch, cc = tonumber(ch), tonumber(cc)
+  if mute_key(key) then
+    local st = Player.live[id]
+    for _, tr in ipairs(st and st.tracks or {}) do
+      if track_channel(d, tr.track) == ch then
+        st.muted[tr.id] = v ~= d.mute.unmuted or nil
+        if Player.cut[tr.mix] then v = d.mute.muted end
+      end
+    end
+    for C in pairs(Player.captures) do
+      if not C.saved[key] then
+        C.saved[key] = { id = id, ch = ch, cc = cc, val = Player.known[key], exact = Player.known[key] ~= nil, mute = true }
+        C.count = C.count + 1
+      end
+    end
+  else
+    remember(key, id, ch, cc, Player.known[key])
+  end
+  send_cc(d, ch, cc, v)
+end
+
+local function snap_macros(macros)
+  for id, v in pairs(macros or {}) do
+    for C in pairs(Player.captures) do
+      if C.macros[id] == nil then C.macros[id] = Player.macro_value[id] or false end
+    end
+    Player.macro_value[id] = v
+  end
+  Player.feedback_slots()
+end
+
+function Player.snap_recall(k)
+  k = math.floor(tonumber(k) or 0)
+  local snap = Player.snap_at(k)
+  if not snap then return end
+  Player.morph = nil                         -- a morph running stops where it is
+  Player.snap_last = k
+  Player.feedback_snaps()
+  local params, mutes = {}, {}
+  for key, v in pairs(snap.values or {}) do
+    if mute_key(key) then
+      if snap.mutes then mutes[key] = v end
+    elseif Player.devices[key:match("^(.-)|")] then
+      params[key] = v
+    end
+  end
+  local q = Player.quantize()
+  local function on_grid(f)
+    if Player.running and q > 0 then clock.run(function() clock.sync(q, -LEAD) f() end) else f() end
+  end
+  local function all()
+    for key, v in pairs(mutes) do snap_send(key, v) end
+    for key, v in pairs(params) do snap_send(key, v) end
+    snap_macros(snap.macros)
+    Player.on_change()
+  end
+  local mode = Player.snap.mode
+  -- devices stopped: the beats do not move, nothing to morph on
+  if mode == "instant" then return all() end
+  if mode ~= "morph" or not Player.running then return on_grid(all) end
+
+  local M = { pad = k, beats = math.floor(tonumber(Player.snap.bars) or 4) * 4 }
+  Player.morph = M
+  local curve = CURVES[Player.snap.curve] or CURVES.linear
+  on_grid(function()
+    if Player.morph ~= M then return end
+    for key, v in pairs(mutes) do snap_send(key, v) end
+    M.start = clock.get_beats()
+    -- from where each parameter is now; one never sent nor seen arrives at the end
+    local from, sent, macro_from = {}, {}, {}
+    for key in pairs(params) do from[key] = Player.known[key] end
+    for id in pairs(snap.macros or {}) do macro_from[id] = Player.macro_value[id] end
+    Player.on_change()
+    clock.run(function()
+      while Player.morph == M do
+        local x = util.clamp((clock.get_beats() - M.start) / (M.beats - 1 / 8), 0, 1)
+        local y = curve(x)
+        for key, to in pairs(params) do
+          local a = from[key]
+          if a ~= nil and sent[key] ~= nil and Player.known[key] ~= sent[key] then
+            params[key] = nil                -- turned by hand meanwhile: the hand wins
+          elseif a ~= nil or x >= 1 then
+            local v = a ~= nil and math.floor(a + (to - a) * y + 0.5) or to
+            if v ~= sent[key] then snap_send(key, v) sent[key] = v end
+          end
+        end
+        for id, to in pairs(snap.macros or {}) do
+          local a = macro_from[id]
+          Player.macro_value[id] = a and math.floor(a + (to - a) * y + 0.5) or (x >= 1 and to or Player.macro_value[id])
+        end
+        Player.feedback_slots()
+        Player.on_change()
+        if x >= 1 then Player.morph = nil break end
+        clock.sync(1 / 8)
+      end
+    end)
+  end)
+end
+
+-- bars done of a morph, for the screens
+function Player.morph_progress()
+  local M = Player.morph
+  if not (M and M.start) then return end
+  local bars = math.floor(M.beats / 4)
+  return M.pad, util.clamp(math.floor((clock.get_beats() - M.start) / 4) + 1, 1, bars), bars
+end
+
+-- the recall settings, kept in settings.json (norns PARAMS, Live page)
+function Player.set_snap(key, value)
+  Player.snap[key] = value
+  Player.save_setting("snap_" .. key, value)
+  Player.on_change()
 end
 
 -- ---------- cues: send a set of device states so they land on the switch ----------

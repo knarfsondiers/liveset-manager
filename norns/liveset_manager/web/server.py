@@ -571,9 +571,15 @@ class Handler(SimpleHTTPRequestHandler):
             p = read_json(src)
             p["category"], p["name"], p["rev"] = d["to_category"], d["to_name"], 0
             write_json(dst, p)
+            # its snapshots (written by the player next to it) go with it
+            snap = src[:-5] + ".snap"
+            if os.path.exists(snap):
+                shutil.copy2(snap, dst[:-5] + ".snap")
             if remove_source:
                 backup(src, d["category"], d["name"])
                 os.remove(src)
+                if os.path.exists(snap):
+                    os.remove(snap)
         return 200, {"ok": True}
 
     def post_project_rename(self, q):
@@ -590,7 +596,10 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ApiError(404, "project_not_found")
             folder = os.path.join(TRASH, d["category"])
             os.makedirs(folder, exist_ok=True)
-            os.replace(src, os.path.join(folder, "%s-%s.json" % (d["name"], time.strftime("%Y%m%d-%H%M%S"))))
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            os.replace(src, os.path.join(folder, "%s-%s.json" % (d["name"], stamp)))
+            if os.path.exists(src[:-5] + ".snap"):
+                os.replace(src[:-5] + ".snap", os.path.join(folder, "%s-%s.snap" % (d["name"], stamp)))
         return 200, {"ok": True}
 
     # ---- setups (a category: the devices a Liveset plays with) ----

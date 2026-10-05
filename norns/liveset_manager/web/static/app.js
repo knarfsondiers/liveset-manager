@@ -1645,14 +1645,16 @@ const ACTIONS = [
   { action: "cut", group: "drums" }, { action: "cut", group: "instrument" },
   { action: "temp" },
   ...Array.from({ length: SLOTS }, (_, k) => ({ action: "macro", slot: k + 1 })),
+  { action: "snap_store" },
+  ...Array.from({ length: 16 }, (_, k) => ({ action: "snap", pad: k + 1 })),
 ];
 const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action === "cut" ? "cut." + a.group : a.action;
-const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : t("action." + actionKey(a));
-const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot;
+const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : a.action === "snap" ? t("action.snap", { n: a.pad }) : t("action." + actionKey(a));
+const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot && a.pad === b.pad;
 // port: the name norns shows for the controller. map: one control per action, same order as
 // ACTIONS: a number (CC), "n<note>", or [channel, CC or note] when not on the preset's channel.
 // Programmable controllers use the CCs norns sends in teach mode (channel 16: CC 102-107
-// sections and cuts, 108 TEMP, 70-85 macro slots).
+// sections and cuts, 108 TEMP, 70-85 macro slots, 109 snapshot store, 86-101 snapshot pads).
 const range = (a, n) => Array.from({ length: n }, (_, k) => a + k);
 const CONTROLLER_PRESETS = [
   { id: "roto", port: "Roto-Control", ch: 16, map: [102, 103, 104, 105, 106, 107, 108, ...range(70, 16)] },
@@ -1889,7 +1891,7 @@ function viewGuide() {
 // What the norns screen and keys do, for the desktop app: the engine plays the set
 // (the same player as norns), this page shows its state and sends actions.
 // Space: next step of a transition, or force a waiting step. Escape: cancel.
-const LIVE = { timer: null, key: "", st: null, dragging: false };
+const LIVE = { timer: null, key: "", st: null, dragging: false, clearing: false };
 async function liveAct(action, ...args) {
   try { await api("POST", "live", { action, args }); } catch (e) { /* the next poll shows it */ }
   livePoll();
@@ -2005,6 +2007,35 @@ function renderLive(st) {
         onpointerup: () => { LIVE.dragging = false; },
         oninput: (e) => { api("POST", "live", { action: "macro", args: [i + 1, +e.target.value] }).catch(() => {}); } }) : null))));
 
+  // snapshots: 4 x 4 pads of the song; Store then a pad stores, Clear then a pad empties it
+  const sn = st.snaps;
+  const snaps = sn ? h("section", { class: "plate live-panel" },
+    h("div", { class: "live-col-head" }, h("h2", { class: "block-title" }, t("live.snaps")),
+      h("span", { class: "live-spacer" }),
+      h("button", { class: "btn small" + (sn.storing ? " primary" : ""), "aria-pressed": sn.storing ? "true" : "false",
+        onclick: () => { LIVE.clearing = false; liveAct("snap_store"); } }, t("live.snap.store")),
+      h("button", { class: "btn small" + (LIVE.clearing ? " danger-fill" : ""), "aria-pressed": LIVE.clearing ? "true" : "false",
+        onclick: () => { LIVE.clearing = !LIVE.clearing; LIVE.key = ""; if (sn.storing) liveAct("snap_store"); else livePoll(); } }, t("live.snap.clear"))),
+    h("div", { class: "live-pads" + (sn.storing ? " storing" : "") + (LIVE.clearing ? " clearing" : "") }, sn.pads.map((p, i) => h("button", {
+      class: "live-pad" + (p ? " stored" : "") + (sn.last === i + 1 ? " on" : "") + (sn.morph && sn.morph.pad === i + 1 ? " morphing" : ""),
+      title: p ? t("live.snap.values", { n: p.count }) + (p.mutes ? " · " + t("live.snap.mutes") : "") : t("live.snap.empty"),
+      onclick: () => {
+        if (LIVE.clearing) { if (p) liveAct("snap_clear", i + 1); LIVE.clearing = false; LIVE.key = ""; return; }
+        liveAct("snap", i + 1);
+      } }, h("span", { class: "idx" }, i + 1), p ? h("span", { class: "facts" }, p.count + (p.mutes ? " · M" : "")) : null))),
+    h("p", { class: "hint", style: "margin:0" }, sn.storing ? t("live.snap.storing") : LIVE.clearing ? t("live.snap.clearing")
+      : sn.morph ? t("live.snap.morph", { pad: sn.morph.pad, n: sn.morph.n, of: sn.morph.of }) : t("live.snap.hint")),
+    h("div", { class: "inline-form", style: "margin:0" },
+      h("div", { class: "seg" }, ["instant", "grid", "morph"].map((m) => h("button", { class: "btn small" + (sn.mode === m ? " primary" : ""),
+        onclick: () => liveAct("snap_set", "mode", m) }, t("live.snap.mode." + m)))),
+      sn.mode === "morph" ? [
+        h("select", { "aria-label": t("live.snap.bars"), onchange: (e) => liveAct("snap_set", "bars", +e.target.value) },
+          [1, 2, 3, 4, 6, 8, 12, 16].map((n) => h("option", { value: n, selected: n === sn.bars }, t("buildup.nbars", { n })))),
+        h("select", { "aria-label": t("buildup.curve"), onchange: (e) => liveAct("snap_set", "curve", e.target.value) },
+          CURVES.map((c) => h("option", { value: c, selected: c === sn.curve }, t("curve." + c))))] : null,
+      h("label", { class: "checks" }, h("input", { type: "checkbox", checked: !!sn.mutes, onchange: (e) => liveAct("snap_set", "mutes", e.target.checked) }),
+        t("live.snap.withmutes")))) : null;
+
   const foot = h("footer", { class: "live-foot hint" },
     h("span", {}, st.devices.map((d) => h("span", { class: "chip dev" + (d.connected ? " up" : "") }, d.id + (d.clock === "master" ? " ⏱" : "") + (d.connected && !d.echo ? " " + t("live.noecho") : "")))),
     st.controllers.length ? h("span", {}, t("live.controllers", { names: st.controllers.join(", ") })) : null,
@@ -2022,7 +2053,7 @@ function renderLive(st) {
       h("span", { class: "facts" + (c.exact ? "" : " warn-text") },
         c.exact ? t("live.temp.exact") : c.one_step ? t("live.temp.onestep") : t("live.temp.guessed")))))
       : h("p", { class: "hint" }, t("live.temp.empty"))) : null;
-  mount(transport, temp, h("div", { class: "live" }, songs, sections, h("div", { class: "live-side" }, transition, mix, macros)), foot);
+  mount(transport, temp, h("div", { class: "live" }, songs, sections, h("div", { class: "live-side" }, transition, mix, macros, snaps)), foot);
   liveClock(st);
 }
 

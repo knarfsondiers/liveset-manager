@@ -15,6 +15,8 @@
 -- that learns (its learn mode)
 -- macros page: E3 move the macro,
 -- K3 TEMP on / off
+-- snapshots page: E2 pad, E3 mode,
+-- K3 recall, K2 then K3 store
 -- sections: K2 stops a build-up
 --
 -- edit the set in a browser:
@@ -26,9 +28,9 @@ local Player = include("liveset_manager/lib/player")
 local t = include("liveset_manager/lib/i18n")
 local Web = include("liveset_manager/lib/web")
 
-local PAGES = { "projects", "songs", "sections", "transition", "mix", "macros", "controls" }
+local PAGES = { "projects", "songs", "sections", "transition", "mix", "macros", "snaps", "controls" }
 local page = 1
-local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, macros = 1, controls = 1 }
+local sel = { projects = 1, songs = 1, sections = 1, transition = 1, mix = 1, macros = 1, snaps = 1, controls = 1 }
 local projects = {}
 local beat_blink = false
 local screen_dirty = false
@@ -74,7 +76,28 @@ local function list_for(p)
     for k = 1, Player.SLOTS do slots[k] = k end
     return slots
   end
+  if p == "snaps" then
+    local pads = {}
+    for k = 1, Player.SNAP_PADS do pads[k] = k end
+    return pads
+  end
   return {}
+end
+
+-- snapshot recall modes, E3 on the SNAPSHOTS page: at once, on the grid, morph over n bars
+local SNAP_MODES = { { mode = "instant" }, { mode = "grid" } }
+for _, b in ipairs(Player.SNAP_BARS) do SNAP_MODES[#SNAP_MODES + 1] = { mode = "morph", bars = b } end
+local function snap_mode_index()
+  for k, m in ipairs(SNAP_MODES) do
+    if m.mode == Player.snap.mode and (m.mode ~= "morph" or m.bars == Player.snap.bars) then return k end
+  end
+  return 2
+end
+local function snap_mode_label()
+  local s = Player.snap
+  if s.mode == "instant" then return t("sn_instant") end
+  if s.mode == "morph" then return s.bars .. " " .. t("sn_bars") end
+  return t("sn_grid")
 end
 
 -- word-wrap for the 128 px screen
@@ -95,6 +118,8 @@ end
 local function action_label(a)
   if a.action == "section" then return t(a.dir < 0 and "c_prev" or "c_next") end
   if a.action == "temp" then return "TEMP" end
+  if a.action == "snap_store" then return t("c_snap_store") end
+  if a.action == "snap" then return t("c_snap") .. " " .. a.pad end
   if a.action == "macro" then
     local m = Player.slots[a.slot]
     return t("c_macro") .. " " .. a.slot .. (m and (" " .. (m.name or "")) or "")
@@ -339,6 +364,44 @@ function redraw()
     screen.move(0, 63)
     screen.text(t(Player.temp and "temp_off" or "temp_on"))
   end
+  if p == "snaps" then
+    header(t("snaps"), snap_mode_label())
+    if not Player.song then
+      screen.level(5) screen.move(0, 30) screen.text(t("no_song"))
+    else
+      -- 4 x 4 pads: filled = stored, outline = empty, brightest = last recalled
+      for k = 1, Player.SNAP_PADS do
+        local x, y = ((k - 1) % 4) * 16, 14 + ((k - 1) // 4) * 12
+        local stored = Player.snap_at(k) ~= nil
+        local level = (k == Player.snap_last) and 15 or (stored and 6 or 2)
+        screen.level(level)
+        screen.rect(x + 1, y, 13, 10)
+        if stored then screen.fill() else screen.stroke() end
+        if k == sel.snaps then
+          screen.level(Player.snap_storing and (beat_blink and 15 or 4) or 15)
+          screen.rect(x, y - 1, 15, 12)
+          screen.stroke()
+        end
+      end
+      local s = Player.snap_at(sel.snaps)
+      screen.level(15)
+      screen.move(70, 20)
+      screen.text("pad " .. sel.snaps)
+      screen.level(5)
+      screen.move(70, 30)
+      screen.text(s and ((s.count or 0) .. " " .. t("sn_values")) or t("sn_empty"))
+      if s and s.mutes then screen.move(70, 39) screen.text(t("sn_mutes")) end
+      local pad, n, of = Player.morph_progress()
+      if pad then
+        screen.level(15)
+        screen.move(70, 48)
+        screen.text(t("sn_morph") .. " " .. pad .. " " .. n .. "/" .. of)
+      end
+      screen.level(Player.snap_storing and 15 or 3)
+      screen.move(0, 63)
+      screen.text(Player.snap_storing and (t("sn_storing") .. " " .. sel.snaps .. "  " .. t("sn_cancel")) or t("sn_hint"))
+    end
+  end
   if p == "controls" then
     header(t("controls"), Player.learning and t("learn") or "")
     draw_list(Player.ACTIONS, sel.controls, action_label, function(i)
@@ -366,6 +429,10 @@ function enc(n, d)
     Player.teach(Player.ACTIONS[sel.controls])
   elseif n == 3 and PAGES[page] == "macros" then
     Player.nudge_slot(sel.macros, d)
+  elseif n == 3 and PAGES[page] == "snaps" then
+    local m = SNAP_MODES[clamp(snap_mode_index() + d, 1, #SNAP_MODES)]
+    Player.set_snap("mode", m.mode)
+    if m.bars then Player.set_snap("bars", m.bars) end
   end
   redraw()
 end
@@ -401,6 +468,8 @@ function key(n, z)
       Player.learning = (Player.learning ~= a) and a or nil
     elseif p == "macros" then
       Player.toggle_temp()
+    elseif p == "snaps" and Player.song then
+      if Player.snap_storing then Player.snap_store(sel.snaps) else Player.snap_recall(sel.snaps) end
     end
   elseif n == 2 then
     if p == "transition" and Player.transition then
@@ -410,6 +479,8 @@ function key(n, z)
     elseif p == "mix" then
       if Player.learning then Player.learning = nil
       else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
+    elseif p == "snaps" and Player.song then
+      Player.toggle_snap_store()
     elseif p == "sections" and Player.buildup then
       Player.abort_buildup()
     elseif p == "sections" and Player.armed then
@@ -449,6 +520,16 @@ function init()
     Player.save_setting("mute_quantize", QUANT[k])
   end)
   params:set_save("liveset_mute_quantize", false)   -- settings.json is the source of truth
+  -- snapshots: the morph's curve, and whether a snapshot stored keeps the mutes
+  local CURVE = { "linear", "in", "out" }
+  local cv = 1
+  for k, c in ipairs(CURVE) do if c == Player.snap.curve then cv = k end end
+  params:add_option("liveset_snap_curve", t("p_snap_curve"), { t("cv_linear"), t("cv_in"), t("cv_out") }, cv)
+  params:set_action("liveset_snap_curve", function(k) Player.set_snap("curve", CURVE[k]) end)
+  params:set_save("liveset_snap_curve", false)
+  params:add_option("liveset_snap_mutes", t("p_snap_mutes"), { t("no"), t("yes") }, Player.snap.mutes and 2 or 1)
+  params:set_action("liveset_snap_mutes", function(k) Player.set_snap("mutes", k == 2) end)
+  params:set_save("liveset_snap_mutes", false)
   -- the web editor: up while the script runs, or always (started at boot by the mod)
   local WEB = { "script", "always" }
   params:add_option("liveset_web_editor", t("p_web"), { t("web_script"), t("web_always") }, Web.mode() == "always" and 2 or 1)
