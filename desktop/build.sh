@@ -16,4 +16,7 @@ SEP=":"; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) SEP=";";; esac
   --hidden-import lupa.lua53 --collect-submodules lupa \
   --hidden-import http.server --hidden-import urllib.parse --hidden-import rtmidi \
   liveset_app.py
+# one app only: on macOS the .app holds everything, the bare folder beside it and the
+# work folder are leftovers that look like a second app
+if [ -d "dist/Liveset Manager.app" ]; then rm -rf "dist/Liveset Manager" build; fi
 echo "built: dist/"
