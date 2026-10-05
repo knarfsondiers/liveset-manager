@@ -36,6 +36,25 @@ VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,8}$")
 CLOCKS = ("master", "follower", "none")
 
 
+def send_osc(path, args, port=10111):
+    """One OSC message to norns (matron) on this machine: strings and ints."""
+    import socket
+    import struct
+    def pad(b):
+        return b + b"\0" * (4 - len(b) % 4)
+    tags, data = ",", b""
+    for a in args:
+        if isinstance(a, int):
+            tags += "i"
+            data += struct.pack(">i", a)
+        else:
+            tags += "s"
+            data += pad(str(a).encode("utf-8"))
+    msg = pad(path.encode()) + pad(tags.encode()) + data
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.sendto(msg, ("127.0.0.1", port))
+
+
 def app_version():
     """VERSION (in the repository) and BUILD (commit and date, written by the desktop
     build and the norns deploy): which version runs."""
@@ -524,6 +543,17 @@ class Handler(SimpleHTTPRequestHandler):
             raise ApiError(404, "no_live")
         d = self.body()
         LIVE.post(d["action"], d.get("args") or [])
+        return 200, {"ok": True}
+
+    def post_launch(self, q):
+        """Launch a section from the editor while the set is being designed: the desktop
+        engine directly, the norns script by OSC (matron listens on 10111)."""
+        d = self.body()
+        c, p, song, i = check_name(d["c"]), check_name(d["p"]), str(d["song"]), int(d["section"])
+        if LIVE is not None:
+            LIVE.post("launch_in", [c, p, song, i])
+        else:
+            send_osc("/liveset/launch", [c, p, song, i])
         return 200, {"ok": True}
 
     def get_version(self, q):

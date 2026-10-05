@@ -411,7 +411,10 @@ input.num { width: 64px; }
   border-radius: 6px; background: var(--panel); color: var(--ink-soft); font-size: 18px; line-height: 1; cursor: grab; touch-action: none; user-select: none; }
 .grip:hover, .grip:focus-visible { color: var(--ink); border-color: var(--ink-soft); }
 .grip:active { cursor: grabbing; }
-.section-row { grid-template-columns: 26px minmax(170px, 220px) 1fr; }
+.section-row { grid-template-columns: 26px minmax(170px, 220px) 1fr auto; }
+/* launch from the editor: on the right, below the delete cross */
+.section-launch { align-self: end; min-height: 56px; min-width: 96px; font-weight: 700; }
+.section-launch.sent { background: var(--instrument); border-color: var(--instrument); color: #111; }
 .section-row > .grip { align-self: stretch; }
 .dragging { position: relative; z-index: 20; opacity: .92; box-shadow: 0 10px 28px rgba(0,0,0,.25); transition: none; }
 .drop-mark { position: absolute; height: 4px; border-radius: 2px; background: var(--instrument); z-index: 30; pointer-events: none; }
@@ -420,6 +423,7 @@ input.num { width: 64px; }
 @media (max-width: 640px) {
   .section-row { grid-template-columns: 26px minmax(0, 1fr); }
   .section-row > .plates { grid-column: 1 / -1; }
+  .section-row > .section-launch { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
   .song-list .main-link { flex: 1 1 calc(100% - 40px); }

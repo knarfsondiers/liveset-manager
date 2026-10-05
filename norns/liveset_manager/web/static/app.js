@@ -934,7 +934,20 @@ function sectionRow(song, sec, i, devices) {
         h("button", { class: "btn small", onclick: () => duplicateSection(song, i) }, "⧉ " + t("section.duplicate")),
         h("a", { class: "btn small" + (nMacros || nSlots ? " has scope-section" : ""), href: link.secMacros(S.project.category, S.project.name, song.id, sec.id) },
           nMacros || nSlots ? t("section.macros.n", { n: nMacros, s: nSlots }) : t("section.macros")))),
-    h("div", { class: "plates" }, plates));
+    h("div", { class: "plates" }, plates),
+    h("button", { class: "btn section-launch", type: "button", title: t("section.launch.title"), "aria-label": t("section.launch") + " " + sec.name,
+      onclick: (e) => launchFromEditor(song, i, e.currentTarget) }, "▶ " + t("section.launch")));
+}
+
+// launch a section while designing the set: saved first, then the player (norns script
+// or desktop engine) loads this Liveset and song if needed and launches it
+async function launchFromEditor(song, i, btn) {
+  if (S.dirty) await flush();
+  try {
+    await api("POST", "launch", { c: S.project.category, p: S.project.name, song: song.id, section: i + 1 });
+    btn.classList.add("sent");
+    setTimeout(() => btn.classList.remove("sent"), 600);
+  } catch (e) { alert(errText(e)); }
 }
 
 function addSection(song) {

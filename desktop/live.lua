@@ -104,6 +104,14 @@ function ACT.open(c, n, id)
   end
 end
 
+-- from a song page of the editor: launch one of its sections (opened first), never in
+-- the middle of a transition
+function ACT.launch_in(c, n, id, i)
+  if Player.transition then return end
+  ACT.open(c, n, id)
+  if Player.song and Player.song.id == id then Player.launch(math.floor(i)) end
+end
+
 function Live.act(name, ...)
   local f = ACT[name]
   if f then f(...) end

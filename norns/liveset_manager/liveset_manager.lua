@@ -512,6 +512,29 @@ function init()
   Player.load_settings()
   Player.load_devices()
 
+  -- the web editor launches a section while the set is being designed (Liveset, song
+  -- id, section number): loaded and selected first if another one is up
+  osc.event = function(path, args)
+    if path ~= "/liveset/launch" then return end
+    local c, n, id, i = args[1], args[2], args[3], math.floor(tonumber(args[4]) or 0)
+    if not (Player.key and Player.key.category == c and Player.key.name == n) then
+      if not Player.load_project(c, n) then return end
+      projects = Player.list_projects()
+      for k, it in ipairs(projects) do if it.category == c and it.name == n then sel.projects = k end end
+    end
+    Player.refresh()
+    if not (Player.song and Player.song.id == id) then
+      for k, s in ipairs(Player.project and Player.project.songs or {}) do
+        if s.id == id then Player.select_song(k) sel.songs = k end
+      end
+    end
+    if Player.song and Player.song.id == id and Player.song.sections[i] then
+      Player.launch(i)
+      sel.sections, page = i, 3
+    end
+    redraw()
+  end
+
   -- PARAMS menu, kept in sync with the web editor's settings page
   local QUANT = { 0, 1, 4, 8, 16 }
   local cur = 3
@@ -597,6 +620,7 @@ end
 
 function cleanup()
   if Web.mode() ~= "always" then Web.stop() end
+  osc.event = nil
   midi.add = function() end
   midi.remove = function() end
   clock.transport.start = nil
