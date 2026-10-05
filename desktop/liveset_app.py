@@ -215,6 +215,11 @@ def control_window(web, engine):
         root.attributes("-topmost", True)
         root.after(400, lambda: root.attributes("-topmost", False))
     root.after(2000, to_front)
+    # macOS: a click on the app's icon (Dock, Finder) while it runs shows this window again
+    try:
+        root.createcommand("tk::mac::ReopenApplication", lambda: (root.deiconify(), to_front()))
+    except tk.TclError:
+        pass
     root.mainloop()
 
 
