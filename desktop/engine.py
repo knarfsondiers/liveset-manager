@@ -10,6 +10,7 @@ import collections
 import os
 import queue
 import statistics
+import sys
 import threading
 import time
 
@@ -43,6 +44,8 @@ class Engine:
         self.relay_cost = collections.deque(maxlen=24 * 16)
         self.lateness = collections.deque(maxlen=512)
         self.lua = None
+        self.probe = None
+        self.port_lock = threading.Lock()
 
     # ---------- host API for norns_shim.lua ----------
     def now(self):
@@ -93,27 +96,46 @@ class Engine:
 
     # ---------- MIDI ports ----------
     def _names(self):
+        # one probe each, kept: a new MidiIn / MidiOut is a new CoreMIDI client
         try:
-            ins, outs = rtmidi.MidiIn().get_ports(), rtmidi.MidiOut().get_ports()
+            if self.probe is None:
+                self.probe = (rtmidi.MidiIn(), rtmidi.MidiOut())
+            ins, outs = self.probe[0].get_ports(), self.probe[1].get_ports()
         except rtmidi.SystemError:
             return [], [], []
         return sorted(set(ins) | set(outs)), ins, outs
 
     def refresh_ports(self):
         names, ins, outs = self._names()
-        changed = False
-        for i, n in enumerate(self.slots):            # unplugged: free the slot
-            if n is not None and n not in names:
+        gone = [i for i, n in enumerate(self.slots) if n is not None and n not in names]
+        new = [n for n in names if n not in self.slots]
+        if not gone and not (new and None in self.slots):
+            return False
+        with self.port_lock:                           # the reader never polls a port being changed
+            for i in gone:                             # unplugged: free the slot
                 self._close(i + 1)
                 self.slots[i] = None
-                changed = True
-        for n in names:                                # plugged: first free slot
-            if n not in self.slots and None in self.slots:
-                slot = self.slots.index(None) + 1
-                self.slots[slot - 1] = n
-                self._open(slot, n, ins, outs)
-                changed = True
-        return changed
+            for n in new:                              # plugged: first free slot
+                if None in self.slots:
+                    slot = self.slots.index(None) + 1
+                    self.slots[slot - 1] = n
+                    self._open(slot, n, ins, outs)
+        return True
+
+    # MIDI input is polled, never called back. A Python callback runs on CoreMIDI's
+    # thread and needs the GIL; opening or closing a port waits for that thread, while
+    # holding the GIL: the whole app froze, clock relay included (05/10). Polled, the
+    # CoreMIDI thread only fills rtmidi's queue.
+    def _read_midi(self):
+        while True:
+            with self.port_lock:
+                for slot, i in list(self.ins.items()):
+                    while True:
+                        m = i.get_message()
+                        if not m:
+                            break
+                        self._on_midi(m, slot)
+            time.sleep(0.0005)
 
     def _open(self, slot, name, ins, outs):
         if name in outs:
@@ -123,8 +145,7 @@ class Engine:
         if name in ins:
             i = rtmidi.MidiIn()
             i.ignore_types(sysex=True, timing=False, active_sense=True)
-            i.set_callback(self._on_midi, slot)
-            i.open_port(ins.index(name))
+            i.open_port(ins.index(name))   # read by _read_midi
             self.ins[slot] = i
 
     def _close(self, slot):
@@ -133,7 +154,7 @@ class Engine:
             if p is not None:
                 p.close_port()
 
-    # MIDI thread: the clock is followed and relayed here, everything else queued
+    # MIDI reader: the clock is followed and relayed here, everything else queued
     def _on_midi(self, event, slot):
         msg, _ = event
         if not msg:
@@ -172,6 +193,9 @@ class Engine:
 
     # ---------- the engine thread ----------
     def start(self):
+        # the MIDI reader waits at most this long for the GIL (default 5 ms)
+        sys.setswitchinterval(0.0005)
+        threading.Thread(target=self._read_midi, name="liveset-midi", daemon=True).start()
         threading.Thread(target=self._run, name="liveset-engine", daemon=True).start()
 
     def post(self, name, args):
