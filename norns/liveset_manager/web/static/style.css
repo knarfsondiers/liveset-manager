@@ -341,6 +341,14 @@ input.num { width: 64px; }
   .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .lane + .lane { padding-top: 6px; border-top: 1px dashed var(--plate-edge); }
+/* build-up: one block per device, macros then parameters */
+.bu-device { display: grid; gap: 8px; padding: 8px 10px; border: 1px solid var(--plate-edge); border-radius: 6px; }
+.bu-device + .bu-device { margin-top: 8px; }
+.bu-device h4 { margin: 0; font-size: 15px; }
+.bu-device.empty h4 { color: var(--ink-soft); font-weight: 600; }
+.bu-part { display: grid; gap: 6px; }
+.bu-part + .bu-part { padding-top: 8px; border-top: 1px solid var(--plate-edge); }
+.bu-part-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
 
 /* phone: the bar on two lines (where you are, then the pages), rows with the title on
    its own line above the facts and buttons, faceplates as wide as the screen */

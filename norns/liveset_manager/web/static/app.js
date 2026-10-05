@@ -944,21 +944,48 @@ function buildupEditor(song, sec, redraw) {
   const sel = (label, value, options, set) => h("label", { class: "field" }, h("span", {}, label),
     h("select", { onchange: (e) => { set(e.target.value); touch(); redraw(); } },
       options.map(([v, l]) => h("option", { value: v, selected: String(v) === String(value) }, l))));
+  // what rises, by machine, then macros before parameters. A macro belongs to the machine
+  // all its targets are on; one spread over several machines (or with none) goes last.
+  const MULTI = "";
+  const macroDevice = (m) => { const ds = new Set((m.targets || []).map((tg) => tg.device)); return ds.size === 1 ? [...ds][0] : MULTI; };
   const macros = macrosFor(sec);
-  const lanes = b.lanes.map((lane, k) => {
-    const src = h("select", { "aria-label": t("buildup.lane.source"), onchange: (e) => {
-      const v = e.target.value;
-      for (const key of ["macro", "device", "track", "param"]) delete lane[key];
-      if (v !== "__param") lane.macro = v;
-      touch(); redraw();
-    } }, macroGroups(sec), h("option", { value: "__param" }, t("buildup.lane.param")));
-    src.value = lane.macro || "__param";
-    return h("div", { class: "lane" }, src, lane.macro ? null : paramPicker(lane, redraw, [song]),
-      num127(lane, "from", t("buildup.from"), 0), num127(lane, "to", t("buildup.to"), 127),
-      h("select", { "aria-label": t("buildup.curve"), onchange: (e) => { lane.curve = e.target.value; touch(); } },
-        CURVES.map((c) => h("option", { value: c, selected: c === (lane.curve || "linear") }, t("curve." + c)))),
-      h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { b.lanes.splice(k, 1); touch(); redraw(); } }, "✕"));
-  });
+  const macrosOf = (d) => macros.filter(({ m }) => macroDevice(m) === d);
+  const laneDevice = (lane) => { if (!lane.macro) return lane.device || MULTI; const m = findMacro(sec, lane.macro); return m ? macroDevice(m) : MULTI; };
+  const ends = (lane, k) => [num127(lane, "from", t("buildup.from"), 0), num127(lane, "to", t("buildup.to"), 127),
+    h("select", { "aria-label": t("buildup.curve"), onchange: (e) => { lane.curve = e.target.value; touch(); } },
+      CURVES.map((c) => h("option", { value: c, selected: c === (lane.curve || "linear") }, t("curve." + c)))),
+    h("button", { class: "btn quiet small", type: "button", "aria-label": t("section.param.remove"), onclick: () => { b.lanes.splice(k, 1); touch(); redraw(); } }, "✕")];
+  const macroLane = (lane, k, d) => {
+    const choices = macrosOf(d);
+    if (!choices.some(({ m }) => m.id === lane.macro)) choices.push({ m: findMacro(sec, lane.macro) || { id: lane.macro, name: "?" }, scope: macroScope(sec, lane.macro) || "project" });
+    const src = h("select", { "aria-label": t("buildup.lane.macro"), onchange: (e) => { lane.macro = e.target.value; touch(); redraw(); } },
+      ["section", "project"].map((sc) => { const ms = choices.filter((x) => x.scope === sc);
+        return ms.length ? h("optgroup", { label: t("macro.group." + sc) }, ms.map(({ m }) => h("option", { value: m.id, selected: m.id === lane.macro }, m.name || "?"))) : null; }));
+    return h("div", { class: "lane" }, src, ...ends(lane, k));
+  };
+  // the machine is the group's: no machine choice on a parameter lane
+  const paramLane = (lane, k) => h("div", { class: "lane" }, ...paramPicker(lane, redraw, [song]).slice(1), ...ends(lane, k));
+  const setup = categoryDevices(S.project.category).map((u) => u.id);
+  for (const lane of b.lanes) if (!lane.macro && !lane.device) lane.device = setup[0] || "";
+  const devices = [...new Set([...setup, ...b.lanes.map(laneDevice).filter(Boolean)])];
+  const add = (lane) => { b.lanes.push({ ...lane, from: 0, to: 127, curve: "linear" }); touch(); redraw(); };
+  const part = (title, lanes, button) => h("div", { class: "bu-part" },
+    h("div", { class: "bu-part-head" }, h("span", {}, title), button), lanes);
+  const group = (d) => {
+    const mine = b.lanes.map((lane, k) => [lane, k]).filter(([lane]) => laneDevice(lane) === d);
+    const ms = mine.filter(([lane]) => lane.macro), ps = mine.filter(([lane]) => !lane.macro);
+    const free = macrosOf(d);
+    const parts = [
+      free.length || ms.length ? part(t("buildup.macros"), ms.map(([lane, k]) => macroLane(lane, k, d)),
+        free.length ? h("button", { class: "btn quiet small", type: "button", onclick: () => add({ macro: free[0].m.id }) }, "+ " + t("buildup.addmacro")) : null) : null,
+      d !== MULTI ? part(t("buildup.params"), ps.map(([lane, k]) => paramLane(lane, k)),
+        h("button", { class: "btn quiet small", type: "button", onclick: () => add({ device: d }) }, "+ " + t("buildup.addparam"))) : null,
+    ].filter(Boolean);
+    if (!parts.length) return null;
+    const name = d === MULTI ? t("buildup.multi") : (dev(d).name && dev(d).name !== d ? d + " · " + dev(d).name : d);
+    return h("section", { class: "bu-device" + (mine.length ? "" : " empty") }, h("h4", {}, name), parts);
+  };
+  const groups = [...devices.map(group), group(MULTI)].filter(Boolean);
   return [
     h("div", { class: "checks" }, on),
     h("div", { class: "field-row" },
@@ -967,11 +994,8 @@ function buildupEditor(song, sec, redraw) {
       sel(t("buildup.stop"), b.stop || 0, STOP_BARS.map((n) => [n, n ? t("buildup.nbars", { n }) : t("buildup.nostop")]), (v) => { b.stop = +v; })),
     h("label", { class: "checks" }, h("input", { type: "checkbox", checked: b.reset !== false, onchange: (e) => { b.reset = e.target.checked; touch(); } }), t("buildup.reset")),
     h("div", { class: "field" }, h("span", {}, t("buildup.lanes")),
-      lanes.length ? lanes : h("p", { class: "empty", style: "padding:4px 0" }, t("buildup.nolanes")),
-      h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
-        b.lanes.push(macros.length ? { macro: macros[0].m.id, from: 0, to: 127, curve: "linear" } : { from: 0, to: 127, curve: "linear" });
-        touch(); redraw();
-      } }, "+ " + t("buildup.addlane"))),
+      b.lanes.length ? null : h("p", { class: "hint", style: "margin:0" }, t("buildup.nolanes")),
+      groups),
     h("p", { class: "hint", style: "margin:0" }, t(b.stop ? "buildup.stop.help" : "buildup.drop.help")),
   ];
 }
