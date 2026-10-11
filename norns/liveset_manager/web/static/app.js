@@ -1419,6 +1419,206 @@ async function viewMacros(songId, secId) {
   );
 }
 
+// ---------- wiring: the MIDI cables of a setup ----------
+// A setup says which devices are on USB (norns or the computer reaches them) and the DIN
+// cables between devices, extras included (devices without a profile, e.g. an effect
+// that only follows the clock). A cable carries what its source sends: from an OUT the
+// device's own messages, plus what it receives if it echoes its input (soft thru); from
+// a THRU, what the device receives.
+const ELEKTRON = /digitakt|digitone|syntakt|analog (rytm|four|heat|keys)|model:/i;
+function wireNodes(setup) {
+  return [...setup.devices.map((u) => ({ id: u.id, label: u.id, profile: dev(u.id), usb: u.usb !== false, clock: u.clock || "none" })),
+    ...(setup.extras || []).map((e) => ({ id: e.id, label: e.name || e.id, extra: true, soft: !!e.soft_thru }))];
+}
+// channels a device sends and listens on: its tracks' channels and its pattern channel
+function deviceChannels(p) {
+  const out = new Set();
+  if (p.addressing === "channel_per_track") for (let i = 1; i <= Math.min(p.tracks, 16); i++) out.add(i);
+  else if (p.channel) out.add(p.channel);
+  if (p.pattern && p.pattern.mode === "program_change" && p.pattern.channel) out.add(p.pattern.channel);
+  return out;
+}
+const chanList = (set) => {
+  const a = [...set].sort((x, y) => x - y), parts = [];
+  for (let i = 0; i < a.length;) {
+    let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    parts.push(j - i >= 2 ? a[i] + "–" + a[j] : a.slice(i, j + 1).join(", "));
+    i = j + 1;
+  }
+  return parts.join(", ");
+};
+// what reaches each device's MIDI IN, and what goes wrong: { recv, loop, clockDin, issues, sheet }
+function wiringReport(setup, ports) {
+  const nodes = wireNodes(setup), cables = setup.cables || [];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const soft = (id) => byId[id] && (byId[id].extra ? byId[id].soft : !!byId[id].profile.soft_thru);
+  const recv = Object.fromEntries(nodes.map((n) => [n.id, new Set()]));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const k of cables) {
+      if (!recv[k.from] || !recv[k.to]) continue;
+      const carried = k.port === "out" ? [k.from] : [];
+      if (k.port === "thru" || soft(k.from)) carried.push(...recv[k.from]);
+      for (const x of carried) if (!recv[k.to].has(x)) { recv[k.to].add(x); changed = true; }
+    }
+  }
+  const master = nodes.find((n) => !n.extra && n.clock === "master");
+  // a device whose messages come back to it, and the devices on the way back
+  const reach = (from) => {   // devices reached by cables from this one
+    const seen = new Set([from]);
+    for (let grew = true; grew;) { grew = false; for (const k of cables) if (seen.has(k.from) && !seen.has(k.to)) { seen.add(k.to); grew = true; } }
+    return seen;
+  };
+  const looped = nodes.filter((n) => recv[n.id].has(n.id)).map((n) => n.id);
+  const loopOf = (l) => nodes.filter((m) => m.id === l || (recv[m.id].has(l) && reach(m.id).has(l))).map((m) => m.id);
+  const loop = new Set(looped.flatMap(loopOf));
+  const clockDin = (n) => !!master && n.id !== master.id && recv[n.id].has(master.id);
+  const dinIn = (id) => cables.some((k) => k.to === id);
+  const dinOut = (id) => cables.some((k) => k.from === id && k.port === "out");
+  const issues = [];   // { level: "error" | "warn" | "info", text }
+  const taken = (key, list) => list.filter((x) => x === key).length > 1;
+  const ins = cables.map((k) => k.to), outs = cables.map((k) => k.from + "|" + k.port);
+  for (const id of new Set(ins)) if (taken(id, ins)) issues.push({ level: "error", socket: true, text: t("wire.socket.in", { id: byId[id] ? byId[id].label : id }) });
+  for (const o of new Set(outs)) if (taken(o, outs)) { const [id, port] = o.split("|"); issues.push({ level: "error", socket: true, text: t("wire.socket.out", { id: byId[id] ? byId[id].label : id, port: port.toUpperCase() }) }); }
+  for (const k of cables) if (k.from === k.to) issues.push({ level: "error", socket: true, text: t("wire.self", { id: byId[k.from] ? byId[k.from].label : k.from }) });
+  for (const id of looped) issues.push({ level: "error", text: t("wire.loop", { id: byId[id].label, via: loopOf(id).map((m) => byId[m].label).join(", ") }) });
+  for (const n of nodes) {
+    const thru = cables.find((k) => k.from === n.id && k.port === "thru");
+    if (thru && !recv[n.id].size) issues.push({ level: "warn", text: t("wire.thru.empty", { id: n.label, to: byId[thru.to] ? byId[thru.to].label : thru.to }) });
+    if (n.extra) {
+      if (master && clockDin(n)) issues.push({ level: "info", text: t("wire.extra.clock", { id: n.label, master: master.label }) });
+      else if (dinIn(n.id)) issues.push({ level: "warn", text: t("wire.extra.noclock", { id: n.label }) });
+      continue;
+    }
+    if (!n.usb) {
+      issues.push({ level: "warn", text: t("wire.nousb", { id: n.label }) });
+      if (n.clock === "follower" && !clockDin(n)) issues.push({ level: "error", text: t("wire.noclock", { id: n.label }) });
+    }
+    if (clockDin(n) && n.clock === "follower" && n.usb) issues.push({ level: "info", text: t("wire.clock.din", { id: n.label, master: master.label }) });
+    if (clockDin(n) && n.clock === "none") issues.push({ level: "warn", text: t("wire.clock.unwanted", { id: n.label, master: master.label }) });
+    // a device's channels reaching another device that listens on them
+    for (const s of recv[n.id]) {
+      if (s === n.id || byId[s].extra) continue;
+      const both = [...deviceChannels(byId[s].profile)].filter((ch) => deviceChannels(n.profile).has(ch));
+      if (both.length) issues.push({ level: "warn", text: t("wire.channels", { from: s, to: n.label, ch: chanList(new Set(both)) }) });
+    }
+  }
+  // one device per USB port
+  const onUsb = nodes.filter((n) => !n.extra && n.usb && n.profile.port_match);
+  for (let i = 0; i < onUsb.length; i++) for (let j = i + 1; j < onUsb.length; j++) {
+    const a = onUsb[i].profile.port_match, b = onUsb[j].profile.port_match;
+    if (a.includes(b) || b.includes(a) || (ports || []).some((p) => p.includes(a) && p.includes(b)))
+      issues.push({ level: "error", text: t("wire.sameport", { a: onUsb[i].id, b: onUsb[j].id }) });
+  }
+  // what to set on each device
+  const sheet = nodes.map((n) => {
+    if (n.extra) return { id: n.label, lines: [clockDin(n) ? t("wire.sheet.extra.follow", { master: master.label }) : t("wire.sheet.extra.none")] };
+    const el = ELEKTRON.test(n.profile.name || "");
+    const pair = (usb, din) => usb && din ? "MIDI+USB" : din ? "MIDI" : usb ? "USB" : t("wire.sheet.disabled");
+    const lines = [
+      t(el ? "wire.sheet.in.el" : "wire.sheet.in", { v: pair(n.usb, dinIn(n.id)) }),
+      t(el ? "wire.sheet.out.el" : "wire.sheet.out", { v: pair(n.usb, dinOut(n.id)) }),
+    ];
+    if (n.clock === "master") lines.push(t(el ? "wire.sheet.master.el" : "wire.sheet.master"));
+    else if (n.clock === "follower") lines.push(t(el ? "wire.sheet.follow.el" : "wire.sheet.follow", { via: clockDin(n) ? t("wire.via.din", { master: master.label }) : t("wire.via.usb") }));
+    else lines.push(t(el ? "wire.sheet.noclock.el" : "wire.sheet.noclock"));
+    return { id: n.id, lines };
+  });
+  return { nodes, recv, loop, clockDin, issues, sheet };
+}
+// the rig drawn: host on top, devices below, USB down, DIN cables as arcs underneath
+function wiringSvg(setup, rep) {
+  const nodes = rep.nodes, cables = setup.cables || [], n = Math.max(nodes.length, 1);
+  const W = Math.max(520, n * 140 + 40), step = (W - 40) / n, bw = Math.min(120, step - 16), by = 96, bh = 40;
+  const cx = Object.fromEntries(nodes.map((d, i) => [d.id, 20 + step * i + step / 2]));
+  const depth = (i) => 34 + i * 20, H = by + bh + 0.75 * depth(Math.max(cables.length - 1, 0)) + 30;
+  const host = S.live ? t("wire.host.desktop") : t("wire.host");
+  let s = `<svg class="diagram wiring" viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="${esc(t("wire.title"))}">
+    <defs><marker id="w-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <rect class="w-host" x="${W / 2 - 90}" y="8" width="180" height="34" rx="6"/><text class="w-label" x="${W / 2}" y="30" text-anchor="middle">${esc(host)}</text>`;
+  for (const d of nodes) if (!d.extra && d.usb)
+    s += `<line class="w-usb" x1="${W / 2}" y1="42" x2="${cx[d.id]}" y2="${by}"/>`;
+  cables.forEach((k, i) => {
+    if (!(k.from in cx) || !(k.to in cx)) return;
+    const x1 = cx[k.from] + (k.port === "thru" ? 14 : -14), x2 = cx[k.to], y = by + bh, d = depth(i);
+    const bad = rep.loop.has(k.from) && rep.loop.has(k.to);
+    s += `<path class="w-din${bad ? " bad" : ""}" d="M${x1} ${y} C${x1} ${y + d} ${x2} ${y + d} ${x2} ${y + 2}" marker-end="url(#w-arrow)"/>
+      <text class="w-port" x="${(x1 + x2) / 2}" y="${y + d * 0.75 + 15}" text-anchor="middle">${k.port === "thru" ? "THRU" : "OUT"}</text>`;
+  });
+  for (const d of nodes) {
+    const cls = "w-dev" + (d.extra ? " extra" : "") + (rep.loop.has(d.id) ? " bad" : "") + (!d.extra && d.clock === "master" ? " master" : "");
+    s += `<rect class="${cls}" x="${cx[d.id] - bw / 2}" y="${by}" width="${bw}" height="${bh}" rx="6"/>
+      <text class="w-label" x="${cx[d.id]}" y="${by + 25}" text-anchor="middle">${esc(d.label)}${!d.extra && d.clock === "master" ? " ⏱" : ""}</text>`;
+  }
+  if (!nodes.length) s += `<text class="w-port" x="${W / 2}" y="${by + 25}" text-anchor="middle">${esc(t("category.nodevices"))}</text>`;
+  return s + "</svg>";
+}
+// the wiring editor of a setup page; change() saves
+function wiringEditor(setup, ports, change) {
+  const nodes = wireNodes(setup), rep = wiringReport(setup, ports);
+  const fig = h("div", { class: "plate wiring-fig" }); fig.innerHTML = wiringSvg(setup, rep);
+  const sel = (value, options, onchange) => h("select", { onchange: (e) => onchange(e.target.value) },
+    options.map(([v, l]) => h("option", { value: v, selected: v === value }, l)));
+  const nodeOpts = nodes.map((x) => [x.id, x.label]);
+  const freeCable = () => {
+    for (const a of nodes) for (const port of ["out", "thru"]) {
+      if (setup.cables.some((k) => k.from === a.id && k.port === port)) continue;
+      const b = nodes.find((x) => x.id !== a.id && !setup.cables.some((k) => k.to === x.id));
+      if (b) return { from: a.id, port, to: b.id };
+    }
+    return null;
+  };
+  const order = { error: 0, warn: 1, info: 2 };
+  const issues = [...rep.issues].sort((a, b) => order[a.level] - order[b.level]);
+  return [
+    h("h2", { class: "group-title" }, t("wire.title")),
+    h("p", { class: "hint" }, t("wire.intro")),
+    fig,
+    issues.length ? h("ul", { class: "wire-issues" }, issues.map((x) => h("li", { class: "wire-" + x.level }, x.text)))
+      : h("p", { class: "hint" }, t("wire.ok")),
+    h("fieldset", {}, h("legend", {}, t("wire.links")),
+      nodes.filter((x) => !x.extra).map((x) => h("label", { class: "check" },
+        h("input", { type: "checkbox", checked: x.usb, onchange: (e) => {
+          const u = setup.devices.find((d) => d.id === x.id);
+          if (e.target.checked) delete u.usb; else u.usb = false;
+          change();
+        } }), " ", t("wire.usb", { id: x.id }))),
+      setup.extras.map((e, i) => h("div", { class: "inline-form" },
+        h("input", { type: "text", value: e.name || "", placeholder: t("wire.extra.name"), "aria-label": t("wire.extra.name"),
+          onchange: (ev) => { e.name = ev.target.value.trim(); change(); } }),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!e.soft_thru, onchange: (ev) => { e.soft_thru = ev.target.checked || undefined; change(); } }), " ", t("wire.softthru")),
+        h("button", { class: "btn quiet small danger", type: "button", onclick: () => {
+          setup.extras.splice(i, 1); setup.cables = setup.cables.filter((k) => k.from !== e.id && k.to !== e.id); change();
+        } }, t("category.remove")))),
+      h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
+        let i = 1; while (nodes.some((x) => x.id === "X" + i)) i++;
+        setup.extras.push({ id: "X" + i, name: "" }); change();
+      } }, "+ " + t("wire.extra.add"))),
+    h("fieldset", {}, h("legend", {}, t("wire.cables")),
+      setup.cables.length ? null : h("p", { class: "hint" }, t("wire.nocable")),
+      setup.cables.map((k, i) => h("div", { class: "inline-form wire-cable" },
+        sel(k.from, nodeOpts, (v) => { k.from = v; change(); }),
+        sel(k.port, [["out", "OUT"], ["thru", "THRU"]], (v) => { k.port = v; change(); }),
+        h("span", {}, "→"),
+        sel(k.to, nodeOpts, (v) => { k.to = v; change(); }),
+        h("span", { class: "hint" }, "MIDI IN"),
+        h("button", { class: "btn quiet small danger", type: "button", "aria-label": t("category.remove"), onclick: () => { setup.cables.splice(i, 1); change(); } }, "✕"))),
+      nodes.length > 1 ? h("button", { class: "btn small", type: "button", style: "justify-self:start", onclick: () => {
+        const k = freeCable(); if (k) { setup.cables.push(k); change(); }
+      } }, "+ " + t("wire.cable.add")) : null),
+    h("details", { class: "wire-sheet" }, h("summary", {}, t("wire.sheet")),
+      h("p", { class: "hint" }, t("wire.sheet.intro")),
+      rep.sheet.map((x) => h("div", { class: "g-card" }, h("strong", {}, x.id), x.lines.map((l) => h("span", {}, l))))),
+  ];
+}
+// cables only between the setup's devices and extras (a removed device takes its cables)
+function cleanWiring(setup) {
+  setup.extras = setup.extras || [];
+  const ids = new Set([...setup.devices.map((u) => u.id), ...setup.extras.map((e) => e.id)]);
+  setup.cables = (setup.cables || []).filter((k) => ids.has(k.from) && ids.has(k.to));
+  return setup;
+}
+
 // ---------- view: category (the devices a category plays with) ----------
 const CLOCKS = ["master", "follower", "none"];
 async function saveCategories() {
@@ -1431,14 +1631,25 @@ async function viewCategory(c) {
   setSave("");
   let list = [];
   try { list = (await api("GET", "projects")).filter((p) => p.category === c); } catch (e) { return showError(e); }
+  let ports = [];
+  try { ports = await api("GET", "midi/ports"); } catch (e) { /* not on norns */ }
   // editing starts from what the setup uses now (the whole library if never set)
   const used = categoryDevices(c).map((u) => ({ ...u }));
+  const entry = S.categories[c] || {};
+  const wiring = { devices: used, extras: JSON.parse(JSON.stringify(entry.extras || [])), cables: JSON.parse(JSON.stringify(entry.cables || [])) };
   const others = () => S.deviceOrder.filter((id) => !used.some((u) => u.id === id));
   const box = h("div", {});
   function commit() {
     // one master at most: the last one chosen wins
-    S.categories[c] = { devices: used.map((u) => ({ id: u.id, clock: u.clock })) };
-    saveCategories(); draw();
+    cleanWiring(wiring);
+    // a cable on a socket already taken is shown, not saved, until it is fixed
+    if (!wiringReport(wiring, ports).issues.some((x) => x.socket)) {
+      S.categories[c] = { devices: used.map((u) => ({ id: u.id, clock: u.clock, ...(u.usb === false ? { usb: false } : {}) })),
+        extras: wiring.extras.map((e) => ({ id: e.id, name: e.name || "", ...(e.soft_thru ? { soft_thru: true } : {}) })),
+        cables: wiring.cables.map((k) => ({ from: k.from, port: k.port, to: k.to })) };
+      saveCategories();
+    }
+    draw();
   }
   function draw() {
     fill(box,
@@ -1459,6 +1670,7 @@ async function viewCategory(c) {
         others().map((id) => h("button", { class: "btn small", onclick: () => { used.push({ id, clock: dev(id).clock === "master" && !used.some((u) => u.clock === "master") ? "master" : (dev(id).clock === "none" ? "none" : "follower") }); commit(); } },
           "+ " + id + " " + (dev(id).name || "")))) : null,
       h("p", { class: "hint" }, t("category.library"), " ", h("a", { href: "#/machines" }, t("nav.machines"))),
+      wiringEditor(wiring, ports, commit),
     );
   }
   draw();
@@ -1743,6 +1955,8 @@ async function editMachine(id, p) {
         field(t("machine.id"), idInput, t("machine.id.help")),
         field(t("machine.name"), nameIn)),
       field(t("machine.port"), portIn, ports.length ? t("machine.port.help.seen", { ports: ports.join(", ") }) : t("machine.port.help")),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!p.soft_thru, onchange: (e) => { if (e.target.checked) p.soft_thru = true; else delete p.soft_thru; } }),
+        " ", t("machine.softthru"), h("span", { class: "hint" }, " — ", t("machine.softthru.help"))),
       h("fieldset", {}, h("legend", {}, t("machine.mg")), importMidiGuide(p, redraw)),
       (tracksSet.append(h("legend", {}, t("machine.tracks")), faceWarn,
         h("div", { class: "field-row" },
@@ -2168,7 +2382,7 @@ function renderLive(st) {
         t("live.snap.withmutes")))) : null;
 
   const foot = h("footer", { class: "live-foot hint" },
-    h("span", {}, st.devices.map((d) => h("span", { class: "chip dev" + (d.connected ? " up" : "") }, d.id + (d.clock === "master" ? " ⏱" : "") + (d.connected && !d.echo ? " " + t("live.noecho") : "")))),
+    h("span", {}, st.devices.map((d) => h("span", { class: "chip dev" + (d.connected ? " up" : "") }, d.id + (d.clock === "master" ? " ⏱" : "") + (d.connected && !d.echo ? " " + t("live.noecho") : "") + (d.port_of ? " " + t("live.portof", { id: d.port_of }) : "")))),
     st.controllers.length ? h("span", {}, t("live.controllers", { names: st.controllers.join(", ") })) : null,
     h("span", { id: "live-clock" }));
 

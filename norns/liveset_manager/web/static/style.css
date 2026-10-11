@@ -527,3 +527,26 @@ input.num { width: 64px; }
 
 /* the version running, next to the name */
 .topbar .version { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+
+/* setup wiring: host, devices, USB and DIN cables */
+.wiring-fig { padding: 8px; }
+.diagram.wiring { color: var(--ink-soft); width: auto; max-width: 100%; margin: 0 auto; }
+.wiring .w-host { fill: var(--plate); stroke: var(--instrument); stroke-width: 2; }
+.wiring .w-dev { fill: var(--plate); stroke: var(--ink-soft); stroke-width: 1.5; }
+.wiring .w-dev.master { stroke: var(--good); stroke-width: 2; }
+.wiring .w-dev.extra { stroke-dasharray: 5 4; }
+.wiring .w-dev.bad, .wiring .w-din.bad { stroke: var(--danger); color: var(--danger); }
+.wiring .w-usb { stroke: var(--instrument); stroke-width: 2; }
+.wiring .w-din { fill: none; stroke: currentColor; stroke-width: 2; }
+.wiring .w-label { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.wiring .w-port { fill: var(--ink-soft); font-size: 12px; }
+.wire-issues { margin: 6px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 15px; }
+.wire-issues .wire-error { color: var(--danger); }
+.wire-issues .wire-warn { color: var(--ink); }
+.wire-issues .wire-warn::marker { content: "⚠ "; color: var(--bass); }
+.wire-issues .wire-info { color: var(--ink-soft); }
+.wire-cable select { min-width: 0; }
+.wire-sheet { margin: 8px 0; }
+.wire-sheet summary { cursor: pointer; font-weight: 600; }
+.wire-sheet .g-card { margin-top: 8px; }
+label.check { display: flex; gap: 6px; align-items: center; cursor: pointer; flex-wrap: wrap; }

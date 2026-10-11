@@ -133,7 +133,8 @@ function Live.state()
   st.pending = pending
   for _, id in ipairs(Player.order) do
     local d = Player.devices[id]
-    st.devices[#st.devices + 1] = { id = id, connected = d.midi ~= nil, clock = d.clock, echo = not Player.no_echo[id] }
+    st.devices[#st.devices + 1] = { id = id, connected = d.midi ~= nil, clock = d.clock, echo = not Player.no_echo[id],
+      port_of = d.port_taken_by }
   end
   for _, name in pairs(Player.controllers) do st.controllers[#st.controllers + 1] = name end
   table.sort(st.controllers)

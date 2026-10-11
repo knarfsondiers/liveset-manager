@@ -36,3 +36,12 @@ l'adresse IP du norns.
 
 **Une machine apparaît *absente du setup*.** Elle porte des pistes de ce morceau mais ne fait
 pas partie du setup du Liveset. Ajoutez-la, ou déplacez ou supprimez ses pistes.
+
+**Une machine plante au lancement de la lecture, ou reçoit des messages qu'elle ne devrait
+pas.** Regardez le **Câblage MIDI** du setup (voir [Profils de machines](devices.md#câblage-midi-dun-setup)) :
+une boucle MIDI, ou un câble DIN qui porte les CC et les program changes d'une machine vers
+une autre sur les mêmes canaux. Débranchez un câble à la fois pour trouver le coupable.
+
+**Une machine affiche *(port de DT)*.** Son profil reconnaît le même port USB
+qu'une autre machine du setup. Donnez-lui son propre port, ou décochez *en USB* dans le
+câblage si elle n'est branchée qu'en DIN.

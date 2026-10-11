@@ -151,7 +151,33 @@ def check_categories(d):
             raise ApiError(400, "bad_categories")
         if sum(u.get("clock") == "master" for u in used) > 1:
             raise ApiError(400, "two_masters")
+        if any("usb" in u and not isinstance(u["usb"], bool) for u in used):
+            raise ApiError(400, "bad_categories")
+        check_wiring(c, ids)
     return d
+
+
+def check_wiring(c, ids):
+    """The setup's MIDI wiring: devices without a profile (extras) and DIN cables."""
+    extras, cables = c.get("extras", []), c.get("cables", [])
+    if not isinstance(extras, list) or not isinstance(cables, list):
+        raise ApiError(400, "bad_wiring")
+    for e in extras:
+        if not isinstance(e, dict) or not VALID_ID.match(str(e.get("id", ""))) or not isinstance(e.get("name", ""), str):
+            raise ApiError(400, "bad_wiring")
+    nodes = ids + [e["id"] for e in extras]
+    if len(set(nodes)) != len(nodes):
+        raise ApiError(400, "bad_wiring")
+    ins, outs = set(), set()
+    for k in cables:
+        if not isinstance(k, dict) or k.get("from") not in nodes or k.get("to") not in nodes \
+                or k.get("port") not in ("out", "thru") or k["from"] == k["to"]:
+            raise ApiError(400, "bad_wiring")
+        # one plug per socket
+        if k["to"] in ins or (k["from"], k["port"]) in outs:
+            raise ApiError(400, "socket_taken")
+        ins.add(k["to"])
+        outs.add((k["from"], k["port"]))
 
 
 def check_presets(d):

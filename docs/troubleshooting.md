@@ -30,3 +30,12 @@ the same network; if `norns.local` is not found, use norns' IP address.
 
 **A device appears as *not in the setup*.** It carries tracks of this song but is not part of
 the Liveset's setup. Add it there, or move or delete its tracks.
+
+**A device crashes when playback starts, or gets messages it should not.** Look at the
+setup's **MIDI wiring** (see [Device profiles](devices.md#a-setups-midi-wiring)): a MIDI
+loop, or a DIN cable carrying one device's CCs and program changes to another on the same
+channels. Unplug one cable at a time to find the culprit.
+
+**A device shows *(port of DT)*.** Its profile finds the same USB port as another device of
+the setup. Give it its own port, or untick *on USB* in the wiring if it is plugged by DIN
+only.

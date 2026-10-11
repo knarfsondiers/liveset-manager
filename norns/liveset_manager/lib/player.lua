@@ -102,17 +102,49 @@ function Player.load_devices()
   Player.use_category(Player.category, true)
 end
 
+-- The setup's wiring (DIN cables between devices): the devices the master's clock
+-- reaches by DIN. A THRU passes on what its device receives; an OUT passes it on only
+-- from a device that echoes its input (soft thru). These get no clock relayed by USB.
+local function din_clocked(entry)
+  local master
+  for _, u in ipairs(entry.devices) do if u.clock == "master" then master = u.id end end
+  local reached = {}
+  if not master or not entry.cables then return reached end
+  local soft = {}
+  for _, e in ipairs(entry.extras or {}) do soft[e.id] = e.soft_thru == true end
+  for _, u in ipairs(entry.devices) do
+    soft[u.id] = Player.library[u.id] and Player.library[u.id].soft_thru == true
+  end
+  local function passes(k)   -- the cable carries what reached its source
+    return k.port == "thru" or soft[k.from]
+  end
+  local changed = true
+  while changed do
+    changed = false
+    for _, k in ipairs(entry.cables) do
+      if not reached[k.to] and k.to ~= master
+          and ((k.from == master and k.port == "out") or (reached[k.from] and passes(k))) then
+        reached[k.to], changed = true, true
+      end
+    end
+  end
+  return reached
+end
+
 local function category_devices(category)
   local c = json.read(DATA .. "categories.json") or {}
   local entry = category and c.categories and c.categories[category]
   local out = {}
   if entry and entry.devices then
+    local din = din_clocked(entry)
     for _, u in ipairs(entry.devices) do
-      if Player.library[u.id] then out[#out + 1] = { id = u.id, clock = u.clock } end
+      if Player.library[u.id] then
+        out[#out + 1] = { id = u.id, clock = u.clock, usb = u.usb ~= false, din_clock = din[u.id] == true }
+      end
     end
   else
     for _, id in ipairs(Player.library_order) do
-      out[#out + 1] = { id = id, clock = Player.library[id].clock }
+      out[#out + 1] = { id = id, clock = Player.library[id].clock, usb = true, din_clock = false }
     end
   end
   return out
@@ -123,7 +155,9 @@ end
 function Player.use_category(category, force)
   local want = category_devices(category)
   local sig = { Player.library_text or "" }
-  for _, u in ipairs(want) do sig[#sig + 1] = u.id .. ":" .. tostring(u.clock) end
+  for _, u in ipairs(want) do
+    sig[#sig + 1] = u.id .. ":" .. tostring(u.clock) .. ":" .. tostring(u.usb) .. ":" .. tostring(u.din_clock)
+  end
   sig = table.concat(sig, ",")
   Player.category = category
   if not force and sig == Player.devices_sig then return false end
@@ -135,6 +169,7 @@ function Player.use_category(category, force)
     for k, v in pairs(Player.library[u.id]) do d[k] = v end
     d.id = u.id
     d.clock = u.clock or "none"
+    d.usb, d.din_clock = u.usb, u.din_clock
     Player.devices[u.id] = d
     Player.order[#Player.order + 1] = u.id
   end
@@ -220,7 +255,7 @@ local function relay_targets(master_id)
   local out = {}
   for _, id in ipairs(Player.order) do
     local d = Player.devices[id]
-    if id ~= master_id and d.clock == "follower" and d.midi then table.insert(out, d.midi) end
+    if id ~= master_id and d.clock == "follower" and d.midi and not d.din_clock then table.insert(out, d.midi) end
   end
   return out
 end
@@ -229,21 +264,34 @@ local RELAY = { clock = true, start = true, stop = true, continue = true }
 
 function Player.connect()
   local master
+  -- one device per port: a second one on the same port (a device chained behind another
+  -- by DIN) would take over the first one's echo, share its channels, and as a follower
+  -- get the clock relayed back to the master's port. It stays unconnected.
+  local owner = {}   -- port -> device id
   for _, id in ipairs(Player.order) do
     local d = Player.devices[id]
-    d.midi, d.port = nil, nil
-    for i = 1, 16 do
+    d.midi, d.port, d.port_taken_by = nil, nil, nil
+    for i = 1, d.usb and 16 or 0 do   -- a device wired by DIN only has no port
       local name = midi.vports[i].name or ""
       if d.port_match and midi.vports[i].connected and name:find(d.port_match, 1, true) then
-        d.port = i
-        d.midi = midi.connect(i)
-        break
+        if owner[i] then
+          d.port_taken_by = d.port_taken_by or owner[i]
+        else
+          d.port = i
+          d.midi = midi.connect(i)
+          owner[i] = id
+          break
+        end
       end
     end
     if d.port then
       Player.log(id .. " on port " .. d.port)
       if d.clock == "master" then master = id end
       params:set("clock_midi_out_" .. d.port, 0)
+    elseif not d.usb then
+      Player.log(id .. " not on USB")
+    elseif d.port_taken_by then
+      Player.log(id .. " not connected: its port is " .. d.port_taken_by .. "'s")
     else
       Player.log(id .. " not connected")
     end
@@ -305,7 +353,7 @@ function Player.connect()
     local followers = {}
     for _, id in ipairs(Player.order) do
       local d = Player.devices[id]
-      if id ~= master and d.clock == "follower" and d.port then followers[#followers + 1] = d.port end
+      if id ~= master and d.clock == "follower" and d.port and not d.din_clock then followers[#followers + 1] = d.port end
     end
     Player.on_relay(master and Player.devices[master].port, followers)
   end

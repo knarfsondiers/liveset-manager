@@ -62,3 +62,41 @@ canal 16, écho environ un demi-temps avant la bascule. Utilisez le mute global 
 le pattern mute (le CC 110 du Digitakt II s'enregistre dans le pattern ; sur le Digitone
 c'est une destination de LFO). **Après tout réglage MIDI, sauvegardez le projet sur la
 machine.**
+
+## Câblage MIDI d'un setup
+
+Dès que des machines se branchent entre elles en DIN, décrivez-le dans la section **Câblage
+MIDI** de la page du setup :
+
+- **Machines** : chaque machine du setup est *en USB* (le norns ou l'ordinateur la voit) ou
+  pas. Ajoutez aussi les **machines sans profil** qui sont dans le circuit sans être pilotées
+  (un effet qui suit l'horloge, par ex. un Torso S-4), et cochez *renvoie son entrée* si elle
+  recopie son MIDI IN sur son MIDI OUT (soft thru). Le même réglage existe dans un profil.
+- **Câbles DIN** : `DT OUT → DN MIDI IN`, `DT THRU → S-4 MIDI IN`… Une prise ne prend qu'un
+  câble.
+
+Un OUT porte ce que la machine envoie (et ce qu'elle reçoit, si elle a un soft thru). Un THRU
+porte seulement ce qui entre sur son MIDI IN. Le player en tient compte : une machine qui
+reçoit l'horloge du maître par DIN ne la reçoit plus par USB, et une machine sans USB n'a pas
+de port. Le schéma et la liste sous le schéma signalent :
+
+- **les boucles** : ce qu'envoie une machine revient sur son MIDI IN (le maître qui reçoit
+  son propre start, un soft thru qui renvoie à l'infini). C'est la cause classique d'une
+  machine qui plante au lancement de la lecture ;
+- **un THRU qui ne transmet rien**, parce que rien n'entre sur le MIDI IN de sa machine ;
+- **les canaux qui se marchent dessus** : un câble DIN porte aussi les CC des potards et les
+  program changes. Un Digitakt II sur le MIDI IN d'un Digitone bouge les pistes 1–4 du
+  Digitone et lui change de pattern sur le canal 16 ;
+- **deux machines sur un même port USB** : seule la première est connectée ;
+- **une machine qui ne reçoit pas l'horloge**, ou qui la reçoit alors qu'elle n'en veut pas.
+
+**Réglages sur les machines** (dépliable) donne, pour chaque machine, l'entrée et la sortie
+MIDI et les réglages d'horloge que demande ce câblage, avec les noms de menus Elektron pour
+les Elektron.
+
+Une Elektron ne renvoie pas en DIN ce qu'elle reçoit en USB : une machine branchée seulement
+derrière une autre ne reçoit ni pattern, ni mute, ni paramètre. Pour la piloter, donnez-lui
+son propre port USB (hub, interface MIDI).
+
+**Recette simple** : les machines pilotées en USB, chacune sur son port ; le DIN pour les
+machines qui ne font que suivre l'horloge, branchées sur le **OUT** du maître.
