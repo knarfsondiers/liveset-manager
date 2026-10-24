@@ -19,9 +19,9 @@ alternate presses, both count as presses.
 
 These ways all write the same list:
 
-- **MIDI Learn** (desktop app): Controllers page, **Learn** next to an action, then move the
+- **MIDI Learn** (desktop app): Settings > Controllers, **Learn** next to an action, then move the
   button or knob; **Learn All** goes through every action in a row (**Next** skips one).
-- **Controllers page** of the editor: for each action, the controller (picked among those
+- **Settings > Controllers** in the editor: for each action, the controller (picked among those
   plugged in), the channel, CC or note.
 - **Learn on norns**: CONTROLS page, select an action, **K3**, then press the button.
   On the MIX page, **K2** learns the button of the selected group.

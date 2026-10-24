@@ -6,7 +6,7 @@ Même organisation :
 
 | Fichier | Ce qu'il contient |
 |---|---|
-| `devices.json` | Les profils de machines (page Machines). Créé vide au premier lancement. |
+| `devices.json` | Les profils de machines (Réglages > Machines). Créé vide au premier lancement. |
 | `categories.json` | Les setups : machines, ordre, rôle d'horloge. |
 | `settings.json` | Langue, moment où tombent les mutes, mode de l'éditeur web, affectation des contrôleurs, réglages de rappel des snapshots (`snap_mode`, `snap_bars`, `snap_curve`, `snap_mutes`). |
 | `macros.json` | Les préréglages de macros, communs à tous les Livesets. |

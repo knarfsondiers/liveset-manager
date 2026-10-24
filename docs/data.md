@@ -5,7 +5,7 @@ the desktop app, in the folder given in [Desktop app](desktop.md#data). Same lay
 
 | File | What it holds |
 |---|---|
-| `devices.json` | The device profiles (the Devices page). Created empty on first run. |
+| `devices.json` | The device profiles (Settings > Devices). Created empty on first run. |
 | `categories.json` | The setups: devices, order, clock role. |
 | `settings.json` | Language, when mutes land, the web editor mode, the controller mapping, the snapshot recall settings (`snap_mode`, `snap_bars`, `snap_curve`, `snap_mutes`). |
 | `macros.json` | The macro presets, shared by every Liveset. |

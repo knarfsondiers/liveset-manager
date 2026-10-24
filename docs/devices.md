@@ -1,6 +1,6 @@
 # Device profiles
 
-Every instrument is described once, on the **Devices** page. A Liveset's machines pick
+Every instrument is described once, in **Settings > Devices**. A Liveset's machines pick
 their devices from this library.
 
 ## Fields

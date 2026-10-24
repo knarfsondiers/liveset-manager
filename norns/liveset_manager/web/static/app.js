@@ -293,8 +293,14 @@ const link = { category: (c) => "#/c/" + encodeURIComponent(c),
                songMacros: (c, p, song) => link.song(c, p, song) + "/m",
                secMacros: (c, p, song, sec) => link.song(c, p, song) + "/m/" + sec };
 
+// the menu entry of a view: Machines and Controllers live under Settings
+const MENU = { live: "live", guide: "guide", settings: "settings", machines: "settings", controllers: "settings" };
 async function load() {
   const r = route();
+  const menu = MENU[r.view] || "projects";
+  document.querySelectorAll(".tools [data-nav]").forEach((a) => {
+    if (a.dataset.nav === menu) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   if (r.view !== "live") liveStop();
   if (r.view !== "controllers") learnStop();
   if (r.view === "live") {
@@ -1775,7 +1781,7 @@ async function saveLibrary() {
   catch (e) { setSave("failed"); alert(errText(e)); return false; }
 }
 async function viewMachines() {
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.machines") }]);
+  settingsCrumbs(t("nav.machines"));
   setSave("");
   let usage = {}, cats = Object.keys(S.categories);
   try { usage = await api("GET", "devices/usage"); } catch (e) { /* shown without usage */ }
@@ -1796,6 +1802,7 @@ async function viewMachines() {
   }
   const src = h("select", {}, h("option", { value: "" }, t("machines.blank")), S.deviceOrder.map((id) => h("option", { value: id }, t("machines.copyof", { id }))));
   mount(
+    settingsTabs("machines"),
     h("h1", { class: "page-title" }, t("machines.title")),
     h("p", { class: "sub" }, t("machines.intro")),
     S.deviceOrder.length ? h("ul", { class: "rows plate" }, S.deviceOrder.map((id) => {
@@ -2069,7 +2076,7 @@ function learnStop() {
 }
 
 async function viewControllers() {
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.controllers") }]);
+  settingsCrumbs(t("nav.controllers"));
   setSave("");
   let cur, ports = [];
   try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
@@ -2157,6 +2164,7 @@ async function viewControllers() {
   }
   draw();
   mount(
+    settingsTabs("controllers"),
     h("h1", { class: "page-title" }, t("controllers.title")),
     h("p", { class: "sub" }, t("controllers.intro")),
     ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
@@ -2490,8 +2498,18 @@ function renderLive(st) {
 
 // ---------- view: settings ----------
 const QUANTIZE = [0, 1, 4, 8, 16];   // beats
+// Settings: General, Devices, Controllers
+function settingsTabs(active) {
+  return h("nav", { class: "subtabs", "aria-label": t("settings.title") },
+    [["settings", "#/settings", "settings.general"], ["machines", "#/machines", "nav.machines"], ["controllers", "#/controllers", "nav.controllers"]]
+      .map(([id, href, key]) => h("a", { href, class: "subtab", "aria-current": id === active ? "page" : null }, t(key))));
+}
+const settingsCrumbs = (label) => crumbs(label
+  ? [{ label: t("settings.title"), href: "#/settings" }, { label }]
+  : [{ label: t("settings.title") }]);
+
 async function viewSettings() {
-  crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("settings.title") }]);
+  settingsCrumbs();
   setSave("");
   let cur = {};
   try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
@@ -2505,6 +2523,7 @@ async function viewSettings() {
     } catch (e) { setSave("failed"); }
   }
   mount(
+    settingsTabs("settings"),
     h("h1", { class: "page-title" }, t("settings.title")),
     h("p", { class: "sub" }, t("settings.intro")),
     h("div", { class: "plate settings" },

@@ -22,7 +22,7 @@ replaces the norns screen, and the editor is the same.
 
 ## Your first Liveset
 
-1. **Devices** page: describe each of your instruments (the library starts empty): **Add a
+1. **Settings > Devices**: describe each of your instruments (the library starts empty): **Add a
    device**, then import its CCs from midi.guide. See
    [Device profiles](devices.md).
 2. **Livesets** page: **+ New setup** (your rig, for example `Live rig`): name it, tick the
@@ -32,7 +32,7 @@ replaces the norns screen, and the editor is the same.
 4. In a song, click the **faceplates** to place each part: name, part (kick, bass, pad…),
    mix group. Then add **sections** and light the pads that play in each one. Give each
    section the pattern each device plays.
-5. **Controllers** page: map the buttons that launch sections and cut mix groups, TEMP, and
+5. **Settings > Controllers**: map the buttons that launch sections and cut mix groups, TEMP, and
    the knobs of the 16 macro slots.
 6. On stage: **LIVESETS → SONGS → SECTIONS**, K3 launches (norns), or the Live page (computer).
    Start the clock master first.

@@ -24,7 +24,7 @@ remplace l'écran du norns, et l'éditeur est le même.
 
 ## Votre premier Liveset
 
-1. Page **Machines** : décrivez chacun de vos instruments (la bibliothèque est vide au départ) :
+1. **Réglages > Machines** : décrivez chacun de vos instruments (la bibliothèque est vide au départ) :
    **Ajouter une machine**, puis importez ses CC depuis midi.guide. Voir
    [Profils de machines](devices.md).
 2. Page **Livesets** : **+ Nouveau setup** (votre rig, par exemple `Setup live`) : nommez-le,
@@ -34,7 +34,7 @@ remplace l'écran du norns, et l'éditeur est le même.
 4. Dans un morceau, cliquez sur les **façades** pour placer chaque partie : nom, rôle, groupe
    de mix. Ajoutez ensuite les **sections** et allumez les pads qui jouent dans chacune.
    Donnez à chaque section le pattern que joue chaque machine.
-5. Page **Contrôleurs** : affectez les boutons qui lancent les sections et coupent les groupes
+5. **Réglages > Contrôleurs** : affectez les boutons qui lancent les sections et coupent les groupes
    de mix, TEMP, et les potards des 16 slots de macros.
 6. Sur scène : **LIVESETS → MORCEAUX → SECTIONS**, K3 lance (norns), ou la page Live
    (ordinateur). Démarrez d'abord le maître d'horloge.

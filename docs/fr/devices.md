@@ -1,6 +1,6 @@
 # Profils de machines
 
-Chaque instrument se décrit une fois, sur la page **Machines**. Les Machines d'un Liveset
+Chaque instrument se décrit une fois, dans **Réglages > Machines**. Les Machines d'un Liveset
 choisissent les leurs dans cette bibliothèque.
 
 ## Champs

@@ -6,7 +6,7 @@ Plan your set in a web editor — songs, sections, which pattern each device pla
 
 **Documentation: [`docs/`](docs/README.md)** — *[en français](docs/fr/README.md)*.
 
-Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. The library starts empty: you describe the instruments you own ([an example](docs/devices.md#example-a-drum-machine-and-a-synth)); their CC map can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
+Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited in **Settings > Devices**. The library starts empty: you describe the instruments you own ([an example](docs/devices.md#example-a-drum-machine-and-a-synth)); their CC map can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
 - **Devices** — the library of profiles, shared by every Liveset.
 - **Setup** — a rig: which devices it uses, in which order, and which one is the clock master. A setup never set up uses the whole library.
