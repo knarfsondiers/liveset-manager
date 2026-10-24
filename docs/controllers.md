@@ -17,8 +17,10 @@ alternate presses, both count as presses.
 
 ## Mapping
 
-Three ways, which all write the same list:
+These ways all write the same list:
 
+- **MIDI Learn** (desktop app): Controllers page, **Learn** next to an action, then move the
+  button or knob; **Learn All** goes through every action in a row (**Next** skips one).
 - **Controllers page** of the editor: for each action, the port, channel, CC or note.
 - **Learn on norns**: CONTROLS page, select an action, **K3**, then press the button.
   On the MIX page, **K2** learns the button of the selected group.
@@ -28,10 +30,3 @@ Three ways, which all write the same list:
 
 The CCs norns teaches, all on channel 16: 102–107 for previous / next section and the four
 cuts, 108 for TEMP, 70–85 for the 16 macro slots, 109 for Store a snapshot, 86–101 for the 16 snapshot pads.
-
-## Standard map
-
-The Controllers page applies these CCs to the port you choose, all actions at once
-(**Standard map**, then **Apply**). Set your controller to send them: any programmable
-controller can, from its editor or its MIDI learn mode (or taught from norns, above).
-

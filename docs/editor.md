@@ -144,8 +144,8 @@ The mapping of controller buttons and knobs. See [Controllers](controllers.md).
 
 ## Settings
 
-- **When mutes land after you launch a section**: at once, next beat, next bar (default),
-  next 2-bar or 4-bar boundary. Also on norns in PARAMS.
+- **MUTE Settings > Mute Quantize**: the grid on which a launched section applies its mutes —
+  Off (immediate), 1 Beat, 1 Bar (default), 2 Bars, 4 Bars. Also on norns in PARAMS.
 - **This web editor runs**: while the script runs (default), or always (see
   [Getting started](getting-started.md)).
 

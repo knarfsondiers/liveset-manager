@@ -156,9 +156,9 @@ L'affectation des boutons et potards du contrôleur. Voir [Contrôleurs](control
 
 ## Réglages
 
-- **Quand tombent les mutes après avoir lancé une section** : tout de suite, au temps
-  suivant, à la mesure suivante (par défaut), toutes les 2 ou 4 mesures. Aussi sur le norns,
-  dans PARAMS.
+- **Réglages MUTE > Quantisation des mutes** : la grille sur laquelle une section lancée
+  applique ses mutes — Désactivée (immédiat), 1 temps, 1 mesure (par défaut), 2 mesures,
+  4 mesures. Aussi sur le norns, dans PARAMS.
 - **Cet éditeur web tourne** : quand le script tourne (par défaut), ou toujours (voir
   [Pour démarrer](getting-started.md)).
 

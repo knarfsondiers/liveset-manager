@@ -112,6 +112,18 @@ function ACT.launch_in(c, n, id, i)
   if Player.song and Player.song.id == id then Player.launch(math.floor(i)) end
 end
 
+-- learning a control from the editor's Controllers page (on norns: CONTROLS page, K3):
+-- the next button or knob moved on a controller gets this action. The mapping is re-read
+-- first: the editor may have changed it, and the player writes its own copy back. The
+-- page's token comes back in the state: the page knows the state it reads is this learn's.
+local learn_token = nil
+function ACT.learn(token, action, group, dir, slot, pad)
+  Player.load_settings()
+  learn_token = token
+  Player.learning = { action = action, group = group, dir = dir, slot = slot, pad = pad }
+end
+function ACT.learn_stop() Player.learning = nil end
+
 function Live.act(name, ...)
   local f = ACT[name]
   if f then f(...) end
@@ -125,7 +137,7 @@ function Live.state()
     project = Player.key and { category = Player.key.category, name = Player.key.name } or nil,
     cue = Player.cue ~= nil, armed = Player.armed, current = Player.current,
     cut = Player.cut, temp = Player.temp and Player.temp.count or nil,
-    devices = {}, controllers = {}, slots = {},
+    devices = {}, controllers = {}, slots = {}, learning = Player.learning ~= nil, learn_token = learn_token,
   }
   local pending = {}
   for id in pairs(Player.pending or {}) do pending[#pending + 1] = id end

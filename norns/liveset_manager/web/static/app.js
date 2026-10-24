@@ -285,6 +285,7 @@ const link = { category: (c) => "#/c/" + encodeURIComponent(c),
 async function load() {
   const r = route();
   if (r.view !== "live") liveStop();
+  if (r.view !== "controllers") learnStop();
   if (r.view === "live") {
     if (S.dirty) await flush();
     S.project = null; S.key = null; S.conflict = false;
@@ -1996,17 +1997,20 @@ const ACTIONS = [
 const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action === "cut" ? "cut." + a.group : a.action;
 const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : a.action === "snap" ? t("action.snap", { n: a.pad }) : t("action." + actionKey(a));
 const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot && a.pad === b.pad;
-// the standard map, one CC per action in ACTIONS order, on channel 16: the CCs norns sends
-// in teach mode (102-107 sections and cuts, 108 TEMP, 70-85 macro slots, 109 snapshot
-// store, 86-101 snapshot pads). Any programmable controller can be set to send them.
-const range = (a, n) => Array.from({ length: n }, (_, k) => a + k);
-const STANDARD_CH = 16;
-const STANDARD_MAP = [102, 103, 104, 105, 106, 107, 108, ...range(70, 16), 109, ...range(86, 16)];
 function parseControl(k) {
   const m = /^(.*)\|(\d+)\|(n?)(\d+)$/.exec(k);
   return m ? { port: m[1], ch: +m[2], note: !!m[3], num: +m[4] } : null;
 }
 const controlKey = (c) => c.port + "|" + c.ch + "|" + (c.note ? "n" : "") + c.num;
+
+// Learning (desktop app): the player waits for a control to move (Player.learning) and
+// writes the mapping itself; the page polls until it is done, then re-reads the settings.
+const LEARN = { timer: null, row: null, all: false, token: 0 };
+function learnStop() {
+  clearInterval(LEARN.timer); LEARN.timer = null;
+  if (LEARN.row !== null) api("POST", "live", { action: "learn_stop", args: [] }).catch(() => {});
+  LEARN.row = null; LEARN.all = false;
+}
 
 async function viewControllers() {
   crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.controllers") }]);
@@ -2014,12 +2018,43 @@ async function viewControllers() {
   let cur, ports = [];
   try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
   try { ports = await api("GET", "midi/ports"); } catch (e) { /* not on norns */ }
-  const controls = cur.controls || {};
+  // the desktop app knows which ports are controllers (not one of the devices)
+  if (S.live) try { ports = (await api("GET", "live")).controllers || []; } catch (e) { /* keep all ports */ }
   // one row per action, from the mapping (or empty)
-  const rows = ACTIONS.map((a) => {
-    const k = Object.keys(controls).find((k) => sameAction(controls[k], a));
-    return { a, c: (k && parseControl(k)) || null };
-  });
+  const rows = ACTIONS.map((a) => ({ a, c: null }));
+  function readRows(controls) {
+    for (const r of rows) {
+      const k = Object.keys(controls || {}).find((k) => sameAction(controls[k], r.a));
+      r.c = (k && parseControl(k)) || null;
+    }
+  }
+  readRows(cur.controls);
+  function learn(i) {
+    const a = rows[i].a;
+    LEARN.row = i;
+    const token = ++LEARN.token;
+    api("POST", "live", { action: "learn", args: [token, a.action, a.group ?? null, a.dir ?? null, a.slot ?? null, a.pad ?? null] }).catch(() => {});
+    clearInterval(LEARN.timer);
+    LEARN.timer = setInterval(async () => {
+      let st;
+      try { st = await api("GET", "live"); } catch (e) { return; }
+      // a state from before this learn reached the player does not count
+      if (st.learn_token !== token || st.learning || LEARN.row === null) return;
+      clearInterval(LEARN.timer); LEARN.timer = null;
+      try { readRows((await api("GET", "settings")).controls); } catch (e) { /* next visit */ }
+      const next = LEARN.all && LEARN.row + 1 < rows.length ? LEARN.row + 1 : null;
+      LEARN.row = null;
+      if (next !== null) learn(next); else LEARN.all = false;
+      draw();
+    }, 200);
+    draw();
+  }
+  function skip() {
+    const next = LEARN.row + 1 < rows.length ? LEARN.row + 1 : null;
+    if (next === null) return cancelLearn();
+    learn(next);
+  }
+  function cancelLearn() { learnStop(); draw(); }
   const knownPorts = [...new Set([...ports, ...rows.filter((r) => r.c).map((r) => r.c.port)])];
   async function save() {
     const out = {};
@@ -2034,12 +2069,18 @@ async function viewControllers() {
   const table = h("div", { class: "plate controls" });
   function draw() {
     fill(table, 
-      h("div", { class: "control head" }, h("span", {}, t("controllers.action")), h("span", {}, t("controllers.port")),
-        h("span", {}, t("controllers.channel")), h("span", {}, t("controllers.type")), h("span", {}, t("controllers.number")), h("span")),
-      rows.map((r) => {
+      h("div", { class: "control head" + (S.live ? " with-learn" : "") }, h("span", {}, t("controllers.action")), h("span", {}, t("controllers.port")),
+        h("span", {}, t("controllers.channel")), h("span", {}, t("controllers.type")), h("span", {}, t("controllers.number")), S.live ? h("span") : null, h("span")),
+      rows.map((r, i) => {
         const c = r.c || { port: "", ch: 1, note: false, num: 0 };
         const set = (patch) => { r.c = { ...c, ...patch }; save(); };
-        return h("div", { class: "control" },
+        if (LEARN.row === i) return h("div", { class: "control learning" },
+          h("strong", {}, actionLabel(r.a)),
+          h("span", { class: "learn-wait" }, t("controllers.learn.wait")),
+          h("span", { class: "learn-actions" },
+            LEARN.all ? h("button", { class: "btn quiet small", type: "button", onclick: skip }, t("controllers.learn.skip")) : null,
+            h("button", { class: "btn quiet small", type: "button", onclick: cancelLearn }, t("controllers.learn.stop"))));
+        return h("div", { class: "control" + (S.live ? " with-learn" : "") },
           h("strong", {}, actionLabel(r.a)),
           h("input", { type: "text", list: "cports", value: c.port, placeholder: t("controllers.unassigned"),
             onchange: (e) => { if (e.target.value.trim()) set({ port: e.target.value.trim() }); else { r.c = null; save(); draw(); } } }),
@@ -2047,27 +2088,18 @@ async function viewControllers() {
           h("select", { disabled: !r.c, onchange: (e) => set({ note: e.target.value === "note" }) },
             h("option", { value: "cc", selected: !c.note }, "CC"), h("option", { value: "note", selected: c.note }, t("controllers.note"))),
           h("input", { type: "number", min: 0, max: 127, value: c.num, disabled: !r.c, onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
+          S.live ? h("button", { class: "btn small", type: "button", disabled: LEARN.row !== null, title: t("controllers.learn.hint"), onclick: () => learn(i) }, t("controllers.learn")) : null,
           h("button", { class: "btn quiet small", type: "button", disabled: !r.c, "aria-label": t("controllers.clear"), onclick: () => { r.c = null; save(); draw(); } }, "✕"));
       }));
   }
   draw();
-  const portIn = h("input", { type: "text", list: "cports", value: ports[0] || "", placeholder: t("controllers.port") });
-  function applyStandard() {
-    const port = portIn.value.trim();
-    if (!port) return portIn.focus();
-    rows.forEach((r, i) => { r.c = { port, ch: STANDARD_CH, note: false, num: STANDARD_MAP[i] }; });
-    save(); draw();
-  }
   mount(
     h("h1", { class: "page-title" }, t("controllers.title")),
     h("p", { class: "sub" }, t("controllers.intro")),
     h("datalist", { id: "cports" }, knownPorts.map((n) => h("option", { value: n }))),
     ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
-    h("div", { class: "plate settings" },
-      h("h2", { class: "block-title" }, t("controllers.preset")),
-      h("div", { class: "inline-form", style: "margin:0" }, portIn, h("button", { class: "btn", type: "button", onclick: applyStandard }, t("controllers.apply"))),
-      h("p", { class: "hint" }, t("controllers.standard.help"))),
-    h("h2", { class: "group-title" }, t("controllers.map")),
+    h("div", { class: "group-head" }, h("h2", { class: "group-title" }, t("controllers.map")),
+      S.live ? h("button", { class: "btn small", type: "button", onclick: () => { if (LEARN.row === null) { LEARN.all = true; learn(0); } } }, t("controllers.learn.all")) : null),
     table,
     h("p", { class: "hint" }, t("controllers.behaviour")),
   );
@@ -2411,15 +2443,19 @@ async function viewSettings() {
     h("h1", { class: "page-title" }, t("settings.title")),
     h("p", { class: "sub" }, t("settings.intro")),
     h("div", { class: "plate settings" },
+      h("h2", { class: "block-title" }, t("settings.mute.title")),
       h("label", { class: "field" }, h("span", {}, t("settings.quantize")),
         h("select", { onchange: (e) => save({ mute_quantize: +e.target.value }) },
           QUANTIZE.map((b) => h("option", { value: b, selected: b === q0 }, t("settings.quantize." + b))))),
       h("p", { class: "hint", style: "margin:0" }, t("settings.quantize.help")),
-      // norns only: the desktop app serves this editor as long as it runs
-      S.live ? null : h("label", { class: "field" }, h("span", {}, t("settings.web")),
+    ),
+    // norns only: the desktop app serves this editor as long as it runs
+    S.live ? null : h("div", { class: "plate settings" },
+      h("h2", { class: "block-title" }, t("settings.editor.title")),
+      h("label", { class: "field" }, h("span", {}, t("settings.web")),
         h("select", { onchange: (e) => save({ web_editor: e.target.value }) },
           ["script", "always"].map((m) => h("option", { value: m, selected: m === (cur.web_editor || "script") }, t("settings.web." + m))))),
-      S.live ? null : h("p", { class: "hint", style: "margin:0" }, t("settings.web.help")),
+      h("p", { class: "hint", style: "margin:0" }, t("settings.web.help")),
     ),
   );
 }

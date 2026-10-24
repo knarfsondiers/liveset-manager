@@ -17,8 +17,11 @@ envoie haut puis bas à des appuis successifs, les deux comptent comme des appui
 
 ## Affectation
 
-Trois façons, qui écrivent toutes la même liste :
+Plusieurs façons, qui écrivent toutes la même liste :
 
+- **MIDI Learn** (app de bureau) : page Contrôleurs, **Learn** en face d'une action, puis
+  bougez le bouton ou le potard ; **Learn All** enchaîne toutes les actions (**Suivant** en
+  saute une).
 - La **page Contrôleurs** de l'éditeur : pour chaque action, le port, le canal, le CC ou la
   note.
 - **Apprendre sur le norns** : page CONTROLES, choisissez une action, **K3**, puis appuyez sur
@@ -29,11 +32,3 @@ Trois façons, qui écrivent toutes la même liste :
 
 Les CC que le norns enseigne, tous sur le canal 16 : 102–107 pour section précédente /
 suivante et les quatre coupes, 108 pour TEMP, 70–85 pour les 16 slots de macros, 109 pour Mémoriser un snapshot, 86–101 pour les 16 pads de snapshot.
-
-## Plan standard
-
-La page Contrôleurs applique ces CC au port que vous choisissez, toutes les actions d'un coup
-(**Plan standard**, puis **Appliquer**). Réglez votre contrôleur pour qu'il les envoie :
-n'importe quel contrôleur programmable le peut, depuis son éditeur ou son mode MIDI learn (ou
-enseigné depuis le norns, plus haut).
-
