@@ -2055,7 +2055,8 @@ async function viewControllers() {
     learn(next);
   }
   function cancelLearn() { learnStop(); draw(); }
-  const knownPorts = [...new Set([...ports, ...rows.filter((r) => r.c).map((r) => r.c.port)])];
+  // the controllers to pick from: those plugged in, and those already in the mapping
+  const knownPorts = () => [...new Set([...ports, ...rows.filter((r) => r.c).map((r) => r.c.port)])];
   async function save() {
     const out = {};
     for (const r of rows) if (r.c && r.c.port) out[controlKey(r.c)] = r.a;
@@ -2082,12 +2083,14 @@ async function viewControllers() {
             h("button", { class: "btn quiet small", type: "button", onclick: cancelLearn }, t("controllers.learn.stop"))));
         return h("div", { class: "control" + (S.live ? " with-learn" : "") },
           h("strong", {}, actionLabel(r.a)),
-          h("input", { type: "text", list: "cports", value: c.port, placeholder: t("controllers.unassigned"),
-            onchange: (e) => { if (e.target.value.trim()) set({ port: e.target.value.trim() }); else { r.c = null; save(); draw(); } } }),
-          h("input", { type: "number", min: 1, max: 16, value: c.ch, disabled: !r.c, onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
+          h("select", { onchange: (e) => { if (e.target.value) set({ port: e.target.value }); else { r.c = null; save(); draw(); } } },
+            h("option", { value: "", selected: !r.c }, t("controllers.unassigned")),
+            knownPorts().map((n) => h("option", { value: n, selected: !!r.c && n === c.port },
+              S.live && !ports.includes(n) ? t("controllers.unplugged", { port: n }) : n))),
+          h("input", { type: "number", min: 1, max: 16, value: r.c ? c.ch : "", disabled: !r.c, onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
           h("select", { disabled: !r.c, onchange: (e) => set({ note: e.target.value === "note" }) },
             h("option", { value: "cc", selected: !c.note }, "CC"), h("option", { value: "note", selected: c.note }, t("controllers.note"))),
-          h("input", { type: "number", min: 0, max: 127, value: c.num, disabled: !r.c, onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
+          h("input", { type: "number", min: 0, max: 127, value: r.c ? c.num : "", disabled: !r.c, onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
           S.live ? h("button", { class: "btn small", type: "button", disabled: LEARN.row !== null, title: t("controllers.learn.hint"), onclick: () => learn(i) }, t("controllers.learn")) : null,
           h("button", { class: "btn quiet small", type: "button", disabled: !r.c, "aria-label": t("controllers.clear"), onclick: () => { r.c = null; save(); draw(); } }, "✕"));
       }));
@@ -2096,7 +2099,6 @@ async function viewControllers() {
   mount(
     h("h1", { class: "page-title" }, t("controllers.title")),
     h("p", { class: "sub" }, t("controllers.intro")),
-    h("datalist", { id: "cports" }, knownPorts.map((n) => h("option", { value: n }))),
     ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
     h("div", { class: "group-head" }, h("h2", { class: "group-title" }, t("controllers.map")),
       S.live ? h("button", { class: "btn small", type: "button", onclick: () => { if (LEARN.row === null) { LEARN.all = true; learn(0); } } }, t("controllers.learn.all")) : null),

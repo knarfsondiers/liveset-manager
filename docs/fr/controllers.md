@@ -22,8 +22,8 @@ Plusieurs façons, qui écrivent toutes la même liste :
 - **MIDI Learn** (app de bureau) : page Contrôleurs, **Learn** en face d'une action, puis
   bougez le bouton ou le potard ; **Learn All** enchaîne toutes les actions (**Suivant** en
   saute une).
-- La **page Contrôleurs** de l'éditeur : pour chaque action, le port, le canal, le CC ou la
-  note.
+- La **page Contrôleurs** de l'éditeur : pour chaque action, le contrôleur (choisi parmi ceux
+  qui sont branchés), le canal, le CC ou la note.
 - **Apprendre sur le norns** : page CONTROLES, choisissez une action, **K3**, puis appuyez sur
   le bouton. Sur la page MIX, **K2** apprend le bouton du groupe choisi.
 - **Enseigner à un contrôleur programmable** : page CONTROLES, choisissez une action, mettez
