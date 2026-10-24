@@ -90,10 +90,10 @@ The diagram and the list under it show:
 - **a device that gets no clock**, or gets one it does not want.
 
 **Settings on the devices** (fold-out) gives, for each device, the MIDI input and output and
-the clock settings this wiring asks for, with Elektron menu names for Elektron devices.
+the clock settings this wiring asks for.
 
-An Elektron device does not pass on by DIN what it receives by USB: a device plugged only
-behind another gets no pattern, mute or parameter. To drive it, give it its own USB port
+Patterns, mutes and parameters go out over USB only: a device plugged only behind another
+gets none of them. To drive it, give it its own USB port
 (hub, MIDI interface).
 
 **Simple recipe**: driven devices on USB, each on its own port; DIN for devices that only

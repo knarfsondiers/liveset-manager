@@ -1428,7 +1428,6 @@ async function viewMacros(songId, secId) {
 // that only follows the clock). A cable carries what its source sends: from an OUT the
 // device's own messages, plus what it receives if it echoes its input (soft thru); from
 // a THRU, what the device receives.
-const ELEKTRON = /digitakt|digitone|syntakt|analog (rytm|four|heat|keys)|model:/i;
 function wireNodes(setup) {
   return [...setup.devices.map((u) => ({ id: u.id, label: u.id, profile: dev(u.id), usb: u.usb !== false, clock: u.clock || "none" })),
     ...(setup.extras || []).map((e) => ({ id: e.id, label: e.name || e.id, extra: true, soft: !!e.soft_thru }))];
@@ -1516,15 +1515,14 @@ function wiringReport(setup, ports) {
   // what to set on each device
   const sheet = nodes.map((n) => {
     if (n.extra) return { id: n.label, lines: [clockDin(n) ? t("wire.sheet.extra.follow", { master: master.label }) : t("wire.sheet.extra.none")] };
-    const el = ELEKTRON.test(n.profile.name || "");
     const pair = (usb, din) => usb && din ? "MIDI+USB" : din ? "MIDI" : usb ? "USB" : t("wire.sheet.disabled");
     const lines = [
-      t(el ? "wire.sheet.in.el" : "wire.sheet.in", { v: pair(n.usb, dinIn(n.id)) }),
-      t(el ? "wire.sheet.out.el" : "wire.sheet.out", { v: pair(n.usb, dinOut(n.id)) }),
+      t("wire.sheet.in", { v: pair(n.usb, dinIn(n.id)) }),
+      t("wire.sheet.out", { v: pair(n.usb, dinOut(n.id)) }),
     ];
-    if (n.clock === "master") lines.push(t(el ? "wire.sheet.master.el" : "wire.sheet.master"));
-    else if (n.clock === "follower") lines.push(t(el ? "wire.sheet.follow.el" : "wire.sheet.follow", { via: clockDin(n) ? t("wire.via.din", { master: master.label }) : t("wire.via.usb") }));
-    else lines.push(t(el ? "wire.sheet.noclock.el" : "wire.sheet.noclock"));
+    if (n.clock === "master") lines.push(t("wire.sheet.master"));
+    else if (n.clock === "follower") lines.push(t("wire.sheet.follow", { via: clockDin(n) ? t("wire.via.din", { master: master.label }) : t("wire.via.usb") }));
+    else lines.push(t("wire.sheet.noclock"));
     return { id: n.id, lines };
   });
   return { nodes, recv, loop, clockDin, issues, sheet };

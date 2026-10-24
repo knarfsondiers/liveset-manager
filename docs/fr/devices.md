@@ -92,11 +92,10 @@ de port. Le schéma et la liste sous le schéma signalent :
 - **une machine qui ne reçoit pas l'horloge**, ou qui la reçoit alors qu'elle n'en veut pas.
 
 **Réglages sur les machines** (dépliable) donne, pour chaque machine, l'entrée et la sortie
-MIDI et les réglages d'horloge que demande ce câblage, avec les noms de menus Elektron pour
-les Elektron.
+MIDI et les réglages d'horloge que demande ce câblage.
 
-Une Elektron ne renvoie pas en DIN ce qu'elle reçoit en USB : une machine branchée seulement
-derrière une autre ne reçoit ni pattern, ni mute, ni paramètre. Pour la piloter, donnez-lui
+Patterns, mutes et paramètres ne partent qu'en USB : une machine branchée seulement derrière
+une autre n'en reçoit aucun. Pour la piloter, donnez-lui
 son propre port USB (hub, interface MIDI).
 
 **Recette simple** : les machines pilotées en USB, chacune sur son port ; le DIN pour les
