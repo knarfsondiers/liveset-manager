@@ -9,6 +9,7 @@ thread only; the web server talks to it through a queue and a state snapshot.
 import collections
 import os
 import queue
+import re
 import statistics
 import sys
 import threading
@@ -19,6 +20,18 @@ from lupa.lua53 import LuaRuntime, lua_type   # Lua 5.3, as on norns
 
 HERE = os.path.dirname(os.path.abspath(__file__))   # norns_shim.lua and live.lua sit here
 REALTIME = {0xF8, 0xFA, 0xFB, 0xFC}
+# the app's own MIDI clients. ALSA lists them as ports ("Liveset Manager:… 130:0"), and
+# Midi Through too: kept out of the slots, or each port opened shows up as a new device
+# and the 16 slots fill with the app itself (Raspberry Pi, 24/10)
+CLIENT = "Liveset Manager"
+NOT_DEVICES = (CLIENT + ":", "Midi Through:")
+ALSA_ADDRESS = re.compile(r" \d+:\d+$")   # "Digitakt II:Digitakt II MIDI 1 20:0"
+
+
+def port_label(name):
+    """A port's name without its ALSA address: the numbers change from one plug to the
+    next, and a virtual port's input and output sit on two clients (two addresses)."""
+    return ALSA_ADDRESS.sub("", name)
 
 
 class Engine:
@@ -99,11 +112,12 @@ class Engine:
         # one probe each, kept: a new MidiIn / MidiOut is a new CoreMIDI client
         try:
             if self.probe is None:
-                self.probe = (rtmidi.MidiIn(), rtmidi.MidiOut())
-            ins, outs = self.probe[0].get_ports(), self.probe[1].get_ports()
+                self.probe = (rtmidi.MidiIn(name=CLIENT), rtmidi.MidiOut(name=CLIENT))
+            ins = [port_label(n) for n in self.probe[0].get_ports()]
+            outs = [port_label(n) for n in self.probe[1].get_ports()]
         except rtmidi.SystemError:
             return [], [], []
-        return sorted(set(ins) | set(outs)), ins, outs
+        return sorted(n for n in set(ins) | set(outs) if not n.startswith(NOT_DEVICES)), ins, outs
 
     def refresh_ports(self):
         names, ins, outs = self._names()
@@ -139,11 +153,11 @@ class Engine:
 
     def _open(self, slot, name, ins, outs):
         if name in outs:
-            o = rtmidi.MidiOut()
+            o = rtmidi.MidiOut(name=CLIENT)
             o.open_port(outs.index(name))
             self.outs[slot] = o
         if name in ins:
-            i = rtmidi.MidiIn()
+            i = rtmidi.MidiIn(name=CLIENT)
             i.ignore_types(sysex=True, timing=False, active_sense=True)
             i.open_port(ins.index(name))   # read by _read_midi
             self.ins[slot] = i

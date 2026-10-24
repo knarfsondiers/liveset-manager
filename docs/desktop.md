@@ -6,7 +6,8 @@ inside Python) and the same editor. Only the norns screen and keys are replaced,
 **Live** page.
 
 > Status: the macOS build has been tried with virtual devices; the Windows and Linux builds
-> are produced by the build workflow but not tried yet.
+> are produced by the build workflow but not tried yet. Linux from the repository runs on a
+> Raspberry Pi 3 (below).
 
 ## Install
 
@@ -31,6 +32,25 @@ the computer still plays the set and talks to the devices. The choice is kept fo
 launch.
 
 It is off by default: while it is on, any device on the network can play the set.
+
+## A Raspberry Pi without a screen
+
+A Raspberry Pi 3, 4 or 5 runs the app with no screen: the devices on its USB ports, the Live
+page and the editor on an iPad, a phone or a computer, at `http://liveset.local:8080/#/live`.
+
+- **Card**: Raspberry Pi OS Lite 64-bit. On its `bootfs` partition: a cloud-init
+  `user-data` (hostname `liveset`, a user with an SSH key) that unpacks the repository's
+  `norns/` and `desktop/` into `/opt/liveset-manager` and runs `desktop/pi/install-pi.sh`,
+  and a `network-config` for the Wi-Fi. At first boot the Pi needs the network
+  (`python-rtmidi`, `lupa`): about 5 minutes on a Pi 3.
+- **Service**: `liveset-manager` (systemd), open to the network (`LIVESET_HOST=0.0.0.0`),
+  restarted if it stops. Logs: `journalctl -u liveset-manager -f`. Data:
+  `~/.local/share/liveset-manager/liveset/`, copied from a Mac or norns as is.
+- **Updates**: `./deploy_pi.sh [label]` from the repository (backup of the code on the Pi,
+  then the files and a restart). `LIVESET_PI` names another host than `knarf@liveset.local`.
+
+Measured on a Pi 3 at 126 BPM with the fake devices running on the Pi itself: 2017 ticks
+relayed out of 2017, steadiness ±0.3 ms (worst 1.2 ms), relay 0.1 ms.
 
 ## The Live page
 

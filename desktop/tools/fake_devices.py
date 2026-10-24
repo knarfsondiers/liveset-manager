@@ -23,7 +23,9 @@ TICK = 60 / BPM / 24
 
 
 def port(name):
-    o, i = rtmidi.MidiOut(), rtmidi.MidiIn()
+    # clients named after the device: on ALSA the port is "<client>:<port>", the same for
+    # its input and output only when both clients have the same name
+    o, i = rtmidi.MidiOut(name=name), rtmidi.MidiIn(name=name)
     o.open_virtual_port(name)
     i.ignore_types(sysex=True, timing=False, active_sense=True)
     i.open_virtual_port(name)
