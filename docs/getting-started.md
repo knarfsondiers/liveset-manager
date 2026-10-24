@@ -32,7 +32,7 @@ replaces the norns screen, and the editor is the same.
 4. In a song, click the **faceplates** to place each part: name, part (kick, bass, pad…),
    mix group. Then add **sections** and light the pads that play in each one. Give each
    section the pattern each device plays.
-5. **Settings > Controllers**: map the buttons that launch sections and cut mix groups, TEMP, and
+5. **MIDI Map**: map the buttons that launch sections and cut mix groups, TEMP, and
    the knobs of the 16 macro slots.
 6. On stage: **LIVESETS → SONGS → SECTIONS**, K3 launches (norns), or the Live page (computer).
    Start the clock master first.

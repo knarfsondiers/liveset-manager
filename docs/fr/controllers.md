@@ -1,12 +1,13 @@
-# Contrôleurs
+# MIDI Map
 
-Tout port MIDI qui n'est pas une de vos machines est traité comme un contrôleur. Ses boutons
-et potards sont affectés à des **actions** :
+Le **MIDI Map** (dans le menu principal) dit quel message MIDI pilote chaque commande du
+live : sections, groupes de mute, TEMP, macros, snapshots. Les messages viennent d'un
+contrôleur : tout port MIDI qui n'est pas une de vos machines. Les commandes, par famille :
 
 | Action | Commande | Comportement |
 |---|---|---|
 | Section précédente / Section suivante | bouton | Pendant une transition, *suivante* joue l'étape suivante ; quand une étape attend une machine, elle la force. |
-| Couper le groupe 1–8 | bouton | CC : haut = le groupe joue, bas = coupé (un bouton à bascule allumé veut dire que le groupe joue). Note : chaque appui bascule. La LED renvoie l'état. |
+| Mute groupe 1–8 | bouton | CC : haut = le groupe joue, bas = coupé (un bouton à bascule allumé veut dire que le groupe joue). Note : chaque appui bascule. La LED renvoie l'état. |
 | TEMP | bouton | Un premier appui retient, le second remet. Allumé tant qu'il écoute. |
 | Mémoriser un snapshot (puis un pad) | bouton | Allumé tant qu'il attend un pad : le prochain pad appuyé est écrasé. |
 | Pad de snapshot 1–16 | bouton | Vide : y mémorise les valeurs du moment. Plein : le rappelle, ou l'écrase si Mémoriser vient d'être appuyé. LED : vive (127) = dernier rappelé ou mémorisé, faible (40) = mémorisé, éteinte = vide. |
@@ -19,10 +20,11 @@ envoie haut puis bas à des appuis successifs, les deux comptent comme des appui
 
 Plusieurs façons, qui écrivent toutes la même liste :
 
-- **MIDI Learn** (app de bureau) : Réglages > Contrôleurs, **Learn** en face d'une action, puis
-  bougez le bouton ou le potard ; **Learn All** enchaîne toutes les actions (**Suivant** en
+- **MIDI Learn** (app de bureau) : MIDI Map, **Learn** en face d'une action, puis
+  bougez le bouton ou le potard ; **Learn All** enchaîne toute une famille (transport, groupes de mute, TEMP, macros,
+  snapshots) (**Suivant** en
   saute une).
-- **Réglages > Contrôleurs** dans l'éditeur : pour chaque action, le contrôleur (choisi parmi ceux
+- **MIDI Map** dans l'éditeur : pour chaque action, le contrôleur (choisi parmi ceux
   qui sont branchés), le canal, le CC ou la note.
 - **Apprendre sur le norns** : page CONTROLES, choisissez une action, **K3**, puis appuyez sur
   le bouton. Sur la page MIX, **K2** apprend le bouton du groupe choisi.

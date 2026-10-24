@@ -34,7 +34,7 @@ remplace l'écran du norns, et l'éditeur est le même.
 4. Dans un morceau, cliquez sur les **façades** pour placer chaque partie : nom, rôle, groupe
    de mix. Ajoutez ensuite les **sections** et allumez les pads qui jouent dans chacune.
    Donnez à chaque section le pattern que joue chaque machine.
-5. **Réglages > Contrôleurs** : affectez les boutons qui lancent les sections et coupent les groupes
+5. **MIDI Map** : affectez les boutons qui lancent les sections et coupent les groupes
    de mix, TEMP, et les potards des 16 slots de macros.
 6. Sur scène : **LIVESETS → MORCEAUX → SECTIONS**, K3 lance (norns), ou la page Live
    (ordinateur). Démarrez d'abord le maître d'horloge.

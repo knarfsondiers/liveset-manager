@@ -19,7 +19,7 @@ Windows, Linux) with the same player and editor.
 3. [The editor](editor.md) — every page of the web editor
 4. [Playing live](playing.md) — sections, transitions, mix groups, macros, snapshots, TEMP, build-ups
 5. [Device profiles](devices.md) — describing an instrument, midi.guide import, example setup
-6. [Controllers](controllers.md) — buttons and knobs, presets, learn and teach modes
+6. [MIDI Map](controllers.md) — which MIDI message drives each live command, MIDI Learn, teach mode
 7. [Desktop app](desktop.md) — Liveset Manager without norns
 8. [Data and backups](data.md) — where everything is stored, export and import
 9. [Troubleshooting](troubleshooting.md)

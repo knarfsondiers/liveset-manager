@@ -1,12 +1,13 @@
-# Controllers
+# MIDI Map
 
-Any MIDI port that is not one of your devices is treated as a controller. Its buttons and
-knobs are mapped to **actions**:
+The **MIDI Map** (in the main menu) says which MIDI message drives each live command:
+sections, mute groups, TEMP, macros, snapshots. The messages come from a controller: any MIDI
+port that is not one of your devices. The commands, by family:
 
 | Action | Control | Behaviour |
 |---|---|---|
 | Previous section / Next section | button | During a transition, *next* plays the next step; while a step waits for a device, it forces it. |
-| Cut group 1–8 | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
+| Mute Group 1–8 | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
 | TEMP | button | First press catches, second press brings back. Lit while it listens. |
 | Store a snapshot (then a pad) | button | Lit while it waits for a pad: the next pad pressed is overwritten. |
 | Snapshot pad 1–16 | button | Empty: stores the values of this moment into it. Stored: recalls it, or overwrites it when Store was pressed just before. LED: bright (127) = last recalled or stored, dim (40) = stored, off = empty. |
@@ -19,9 +20,10 @@ alternate presses, both count as presses.
 
 These ways all write the same list:
 
-- **MIDI Learn** (desktop app): Settings > Controllers, **Learn** next to an action, then move the
-  button or knob; **Learn All** goes through every action in a row (**Next** skips one).
-- **Settings > Controllers** in the editor: for each action, the controller (picked among those
+- **MIDI Learn** (desktop app): MIDI Map, **Learn** next to an action, then move the
+  button or knob; **Learn All** goes through a whole family (transport, mute groups, TEMP, macros,
+  snapshots) in a row (**Next** skips one).
+- **MIDI Map** in the editor: for each action, the controller (picked among those
   plugged in), the channel, CC or note.
 - **Learn on norns**: CONTROLS page, select an action, **K3**, then press the button.
   On the MIX page, **K2** learns the button of the selected group.

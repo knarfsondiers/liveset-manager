@@ -278,7 +278,7 @@ function route() {
   if (parts[0] === "machines") return { view: "machines" };
   if (parts[0] === "guide") return { view: "guide" };
   if (parts[0] === "live") return { view: "live" };
-  if (parts[0] === "controllers") return { view: "controllers" };
+  if (parts[0] === "midi" || parts[0] === "controllers") return { view: "controllers" };
   if (parts[0] === "c" && parts.length >= 2) return { view: "category", c: parts[1].replace(/\?new$/, ""), fresh: parts[1].endsWith("?new") };
   if (parts[0] === "p" && parts.length >= 3) {
     const view = parts[3] === "m" ? "macros" : parts[3] === "s" ? (parts[5] === "m" ? "secmacros" : "song") : "project";
@@ -294,7 +294,7 @@ const link = { category: (c) => "#/c/" + encodeURIComponent(c),
                secMacros: (c, p, song, sec) => link.song(c, p, song) + "/m/" + sec };
 
 // the menu entry of a view: Machines and Controllers live under Settings
-const MENU = { live: "live", guide: "guide", settings: "settings", machines: "settings", controllers: "settings" };
+const MENU = { live: "live", guide: "guide", settings: "settings", machines: "settings", controllers: "midi" };
 async function load() {
   const r = route();
   const menu = MENU[r.view] || "projects";
@@ -755,7 +755,7 @@ function viewProject() {
     onchange: (e) => { P.tempo_range = Math.max(0, Math.min(40, +e.target.value || 0)); e.target.value = P.tempo_range; delete P.bpm_tolerance; touch(); } });
 
   // the Liveset's mix groups (the four first ones until changed). Their order is the one
-  // controllers use: "Cut group 1" cuts the first.
+  // MIDI Map uses: "Mute Group 1" mutes the first.
   const groupsBox = h("div", { class: "plate settings mix-groups" });
   function editGroups(f) {
     if (!P.mix_groups || !P.mix_groups.length) P.mix_groups = DEFAULT_GROUPS.map((g) => ({ ...g }));
@@ -2068,7 +2068,12 @@ const controlKey = (c) => c.port + "|" + c.ch + "|" + (c.note ? "n" : "") + c.nu
 
 // Learning (desktop app): the player waits for a control to move (Player.learning) and
 // writes the mapping itself; the page polls until it is done, then re-reads the settings.
-const LEARN = { timer: null, row: null, all: false, token: 0 };
+const LEARN = { timer: null, row: null, all: false, last: null, token: 0 };
+// the MIDI Map in families, each with its own Learn All
+const MAP_FAMILIES = [
+  ["transport", (a) => a.action === "section"], ["mutes", (a) => a.action === "cut"], ["temp", (a) => a.action === "temp"],
+  ["macros", (a) => a.action === "macro"], ["snapshots", (a) => a.action === "snap_store" || a.action === "snap"],
+];
 function learnStop() {
   clearInterval(LEARN.timer); LEARN.timer = null;
   if (LEARN.row !== null) api("POST", "live", { action: "learn_stop", args: [] }).catch(() => {});
@@ -2076,13 +2081,17 @@ function learnStop() {
 }
 
 async function viewControllers() {
-  settingsCrumbs(t("nav.controllers"));
+  crumbs([{ label: t("nav.midi") }]);
   setSave("");
-  let cur, ports = [];
+  let cur, ports = [], liveGroups = null;
   try { cur = await api("GET", "settings"); } catch (e) { return showError(e); }
   try { ports = await api("GET", "midi/ports"); } catch (e) { /* not on norns */ }
   // the desktop app knows which ports are controllers (not one of the devices)
-  if (S.live) try { ports = (await api("GET", "live")).controllers || []; } catch (e) { /* keep all ports */ }
+  if (S.live) try {
+    const st = await api("GET", "live");
+    ports = st.controllers || [];
+    liveGroups = st.project ? st.groups : null;   // names the mute groups of the Liveset loaded
+  } catch (e) { /* keep all ports */ }
   // one row per action, from the mapping (or empty)
   const rows = ACTIONS.map((a) => ({ a, c: null }));
   // controls learned before groups could be made name the four groups: they are 1 to 4
@@ -2109,7 +2118,7 @@ async function viewControllers() {
       if (st.learn_token !== token || st.learning || LEARN.row === null) return;
       clearInterval(LEARN.timer); LEARN.timer = null;
       try { readRows((await api("GET", "settings")).controls); } catch (e) { /* next visit */ }
-      const next = LEARN.all && LEARN.row + 1 < rows.length ? LEARN.row + 1 : null;
+      const next = LEARN.all && LEARN.row + 1 <= LEARN.last ? LEARN.row + 1 : null;
       LEARN.row = null;
       if (next !== null) learn(next); else LEARN.all = false;
       draw();
@@ -2117,7 +2126,7 @@ async function viewControllers() {
     draw();
   }
   function skip() {
-    const next = LEARN.row + 1 < rows.length ? LEARN.row + 1 : null;
+    const next = LEARN.row + 1 <= LEARN.last ? LEARN.row + 1 : null;
     if (next === null) return cancelLearn();
     learn(next);
   }
@@ -2134,42 +2143,52 @@ async function viewControllers() {
       setSave("saved");
     } catch (e) { setSave("failed"); }
   }
-  const table = h("div", { class: "plate controls" });
+  const label = (a) => {
+    const g = a.action === "cut" && liveGroups && liveGroups[a.group - 1];
+    return actionLabel(a) + (g ? " — " + groupName(g) : "");
+  };
+  function rowEl(r, i) {
+    const c = r.c || { port: "", ch: 1, note: false, num: 0 };
+    const set = (patch) => { r.c = { ...c, ...patch }; save(); };
+    if (LEARN.row === i) return h("div", { class: "control learning" },
+      h("strong", {}, label(r.a)),
+      h("span", { class: "learn-wait" }, t("controllers.learn.wait")),
+      h("span", { class: "learn-actions" },
+        LEARN.all ? h("button", { class: "btn quiet small", type: "button", onclick: skip }, t("controllers.learn.skip")) : null,
+        h("button", { class: "btn quiet small", type: "button", onclick: cancelLearn }, t("controllers.learn.stop"))));
+    return h("div", { class: "control" + (S.live ? " with-learn" : "") },
+      h("strong", {}, label(r.a)),
+      h("select", { "aria-label": t("controllers.port"), onchange: (e) => { if (e.target.value) set({ port: e.target.value }); else { r.c = null; save(); draw(); } } },
+        h("option", { value: "", selected: !r.c }, t("controllers.unassigned")),
+        knownPorts().map((n) => h("option", { value: n, selected: !!r.c && n === c.port },
+          S.live && !ports.includes(n) ? t("controllers.unplugged", { port: n }) : n))),
+      h("input", { type: "number", min: 1, max: 16, value: r.c ? c.ch : "", disabled: !r.c, "aria-label": t("controllers.channel"), onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
+      h("select", { disabled: !r.c, "aria-label": t("controllers.type"), onchange: (e) => set({ note: e.target.value === "note" }) },
+        h("option", { value: "cc", selected: !c.note }, "CC"), h("option", { value: "note", selected: c.note }, t("controllers.note"))),
+      h("input", { type: "number", min: 0, max: 127, value: r.c ? c.num : "", disabled: !r.c, "aria-label": t("controllers.number"), onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
+      S.live ? h("button", { class: "btn small", type: "button", disabled: LEARN.row !== null, title: t("controllers.learn.hint"), onclick: () => learn(i) }, t("controllers.learn")) : null,
+      h("button", { class: "btn quiet small", type: "button", disabled: !r.c, "aria-label": t("controllers.clear"), onclick: () => { r.c = null; save(); draw(); } }, "✕"));
+  }
+  const table = h("div", { class: "map-families" });
   function draw() {
-    fill(table, 
-      h("div", { class: "control head" + (S.live ? " with-learn" : "") }, h("span", {}, t("controllers.action")), h("span", {}, t("controllers.port")),
-        h("span", {}, t("controllers.channel")), h("span", {}, t("controllers.type")), h("span", {}, t("controllers.number")), S.live ? h("span") : null, h("span")),
-      rows.map((r, i) => {
-        const c = r.c || { port: "", ch: 1, note: false, num: 0 };
-        const set = (patch) => { r.c = { ...c, ...patch }; save(); };
-        if (LEARN.row === i) return h("div", { class: "control learning" },
-          h("strong", {}, actionLabel(r.a)),
-          h("span", { class: "learn-wait" }, t("controllers.learn.wait")),
-          h("span", { class: "learn-actions" },
-            LEARN.all ? h("button", { class: "btn quiet small", type: "button", onclick: skip }, t("controllers.learn.skip")) : null,
-            h("button", { class: "btn quiet small", type: "button", onclick: cancelLearn }, t("controllers.learn.stop"))));
-        return h("div", { class: "control" + (S.live ? " with-learn" : "") },
-          h("strong", {}, actionLabel(r.a)),
-          h("select", { onchange: (e) => { if (e.target.value) set({ port: e.target.value }); else { r.c = null; save(); draw(); } } },
-            h("option", { value: "", selected: !r.c }, t("controllers.unassigned")),
-            knownPorts().map((n) => h("option", { value: n, selected: !!r.c && n === c.port },
-              S.live && !ports.includes(n) ? t("controllers.unplugged", { port: n }) : n))),
-          h("input", { type: "number", min: 1, max: 16, value: r.c ? c.ch : "", disabled: !r.c, onchange: (e) => set({ ch: Math.max(1, Math.min(16, +e.target.value || 1)) }) }),
-          h("select", { disabled: !r.c, onchange: (e) => set({ note: e.target.value === "note" }) },
-            h("option", { value: "cc", selected: !c.note }, "CC"), h("option", { value: "note", selected: c.note }, t("controllers.note"))),
-          h("input", { type: "number", min: 0, max: 127, value: r.c ? c.num : "", disabled: !r.c, onchange: (e) => set({ num: Math.max(0, Math.min(127, +e.target.value || 0)) }) }),
-          S.live ? h("button", { class: "btn small", type: "button", disabled: LEARN.row !== null, title: t("controllers.learn.hint"), onclick: () => learn(i) }, t("controllers.learn")) : null,
-          h("button", { class: "btn quiet small", type: "button", disabled: !r.c, "aria-label": t("controllers.clear"), onclick: () => { r.c = null; save(); draw(); } }, "✕"));
-      }));
+    fill(table, MAP_FAMILIES.map(([key, is]) => {
+      const idx = rows.map((r, i) => i).filter((i) => is(rows[i].a));
+      const first = idx[0], last = idx[idx.length - 1];
+      return h("section", { class: "map-family" },
+        h("div", { class: "group-head" }, h("h2", { class: "block-title" }, t("map." + key)),
+          S.live ? h("button", { class: "btn small", type: "button", disabled: LEARN.row !== null,
+            onclick: () => { LEARN.all = true; LEARN.last = last; learn(first); } }, t("controllers.learn.all")) : null),
+        h("div", { class: "plate controls" },
+          h("div", { class: "control head" + (S.live ? " with-learn" : "") }, h("span", {}, t("controllers.action")), h("span", {}, t("controllers.port")),
+            h("span", {}, t("controllers.channel")), h("span", {}, t("controllers.type")), h("span", {}, t("controllers.number")), S.live ? h("span") : null, h("span")),
+          idx.map((i) => rowEl(rows[i], i))));
+    }));
   }
   draw();
   mount(
-    settingsTabs("controllers"),
-    h("h1", { class: "page-title" }, t("controllers.title")),
+    h("h1", { class: "page-title" }, t("nav.midi")),
     h("p", { class: "sub" }, t("controllers.intro")),
     ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
-    h("div", { class: "group-head" }, h("h2", { class: "group-title" }, t("controllers.map")),
-      S.live ? h("button", { class: "btn small", type: "button", onclick: () => { if (LEARN.row === null) { LEARN.all = true; learn(0); } } }, t("controllers.learn.all")) : null),
     table,
     h("p", { class: "hint" }, t("controllers.behaviour")),
   );
@@ -2279,7 +2298,7 @@ function rigCards() {
 const FEATURES = [
   { k: "sections", href: null }, { k: "transitions" }, { k: "mix" },
   { k: "macros" }, { k: "buildup", svg: true }, { k: "temp" },
-  { k: "controllers", href: "#/controllers" }, { k: "editor", href: "#/settings" },
+  { k: "controllers", href: "#/midi" }, { k: "editor", href: "#/settings" },
 ];
 function viewGuide() {
   crumbs([{ label: t("nav.projects"), href: "#/" }, { label: t("nav.guide") }]);
@@ -2293,7 +2312,7 @@ function viewGuide() {
     return f;
   };
   const STEPS = ["machines", "category", "project", "song", "macros", "controllers", "norns"];
-  const HREF = { machines: "#/machines", controllers: "#/controllers", project: "#/" };
+  const HREF = { machines: "#/machines", controllers: "#/midi", project: "#/" };
   if (S.live) HREF.norns = "#/live"; // the desktop app: the last step is the Live page
   const feature = (f) => {
     const box = h("section", { class: "plate feature" },
@@ -2498,10 +2517,10 @@ function renderLive(st) {
 
 // ---------- view: settings ----------
 const QUANTIZE = [0, 1, 4, 8, 16];   // beats
-// Settings: General, Devices, Controllers
+// Settings: General, Devices (the MIDI Map has its own menu entry)
 function settingsTabs(active) {
   return h("nav", { class: "subtabs", "aria-label": t("settings.title") },
-    [["settings", "#/settings", "settings.general"], ["machines", "#/machines", "nav.machines"], ["controllers", "#/controllers", "nav.controllers"]]
+    [["settings", "#/settings", "settings.general"], ["machines", "#/machines", "nav.machines"]]
       .map(([id, href, key]) => h("a", { href, class: "subtab", "aria-current": id === active ? "page" : null }, t(key))));
 }
 const settingsCrumbs = (label) => crumbs(label

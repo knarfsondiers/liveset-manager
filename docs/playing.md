@@ -76,7 +76,7 @@ At the end, the screen goes back to SECTIONS, on the section it arrived at.
 
 Cut a group of the Liveset (Kick, Bass, Drums, Instrument, or the ones you made on the
 Liveset page) on every device at once, on top of the section's mutes. A controller cuts
-them by their place in the list: *Cut group 1* cuts the first. Levels are never touched: the mix stays the one made on the devices. A new section
+them by their place in the list: *Mute Group 1* (MIDI Map) mutes the first. Levels are never touched: the mix stays the one made on the devices. A new section
 brings every cut group back. On a controller, a lit button means the group plays.
 
 ## Macros

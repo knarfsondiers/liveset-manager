@@ -80,7 +80,7 @@ beat, puis la basse, puis les instrus, puis le reste. Chaque étape attend K3 (o
 
 Couper un groupe du Liveset (Kick, Basse, Drums, Instru, ou ceux que vous avez créés sur la
 page du Liveset) sur toutes les machines d'un coup, par-dessus les mutes de la section. Un
-contrôleur les coupe par leur place dans la liste : *Couper le groupe 1* coupe le premier. Les niveaux ne sont jamais touchés : le mix reste celui fait dans les
+contrôleur les coupe par leur place dans la liste : *Mute groupe 1* (MIDI Map) coupe le premier. Les niveaux ne sont jamais touchés : le mix reste celui fait dans les
 machines. Une nouvelle section remet tous les groupes coupés. Sur un contrôleur, un bouton
 allumé veut dire que le groupe joue.
 

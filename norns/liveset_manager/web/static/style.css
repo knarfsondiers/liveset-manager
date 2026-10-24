@@ -575,3 +575,5 @@ label.check { display: flex; gap: 6px; align-items: center; cursor: pointer; fle
 .group-num { color: var(--ink-soft); font-variant-numeric: tabular-nums; text-align: right; }
 .group-color { border-left: 12px solid var(--c); }
 @media (max-width: 640px) { .group-list li { grid-template-columns: 24px 1fr 1fr; } }
+.map-families { display: grid; gap: 22px; }
+.map-family .group-head { margin-bottom: 8px; }
