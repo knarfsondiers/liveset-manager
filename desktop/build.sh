@@ -17,6 +17,7 @@ SEP=":"; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) SEP=";";; esac
   --add-data "norns_shim.lua${SEP}desktop" --add-data "live.lua${SEP}desktop" \
   --add-data "engine.py${SEP}desktop" \
   --add-data "../norns/liveset_manager${SEP}norns/liveset_manager" \
+  --add-data "../LICENSE${SEP}." \
   --hidden-import lupa.lua53 --collect-submodules lupa \
   --hidden-import http.server --hidden-import urllib.parse --hidden-import rtmidi \
   liveset_app.py

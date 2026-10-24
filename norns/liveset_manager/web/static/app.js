@@ -530,7 +530,10 @@ async function viewProjects() {
       h("button", { class: "btn primary", onclick: () => newSetupDialog(names) }, "+ " + t("setup.new")),
       h("button", { class: "btn", onclick: pickImport }, t("import.button")),
       h("span", { class: "hint" }, t("import.hint"))),
-    names.length ? groups : h("p", { class: "empty plate" }, t("projects.empty")),
+    names.length ? groups
+      // a first launch has no device: describing them comes first
+      : S.deviceOrder.length ? h("p", { class: "empty plate" }, t("projects.empty"))
+      : h("p", { class: "empty plate" }, t("projects.nodevice"), " ", h("a", { href: "#/machines" }, t("projects.nodevice.link"))),
   );
 }
 

@@ -30,8 +30,9 @@ pistes par rangée et les canaux MIDI sur la machine.
 
 ## Exemple Elektron Digitakt II et Digitone
 
-Les deux profils fournis avec l'app, avec les réglages des machines qui ont servi à les mesurer
-(SETTINGS > MIDI CONFIG). Ici le Digitakt II est maître d'horloge et le Digitone suit le
+Deux profils joués sur scène, avec les réglages des machines qui ont servi à les mesurer
+(SETTINGS > MIDI CONFIG). Ils ne sont pas fournis avec l'app : décrivez-les sur la page
+Machines avec les valeurs ci-dessous. Ici le Digitakt II est maître d'horloge et le Digitone suit le
 norns en USB : aucun câble DIN.
 
 **Digitakt II (maître d'horloge)**

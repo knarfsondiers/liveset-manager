@@ -6,7 +6,7 @@ Plan your set in a web editor — songs, sections, which pattern each device pla
 
 **Documentation: [`docs/`](docs/README.md)** — *[en français](docs/fr/README.md)*.
 
-Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. Profiles for the Elektron Digitakt II and Digitone ship as examples; the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
+Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. The library starts empty: you describe the instruments you own (the Digitakt II and Digitone settings measured on stage are in [the docs](docs/devices.md#example-elektron-digitakt-ii-and-digitone)); the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
 - **Devices** — the library of profiles, shared by every Liveset.
 - **Setup** — a rig: which devices it uses, in which order, and which one is the clock master. A setup never set up uses the whole library.
@@ -21,6 +21,12 @@ The **Guide** page of the editor draws all of this.
 
 > Status: in use on stage with norns (Digitakt II + Digitone). The desktop app is new: tried on macOS with virtual devices, Windows and Linux builds not tried yet.
 
+## Licence
+
+© 2026 Knarf Sondiers, [GPL-3.0](LICENSE): free to use, change and share; a changed version you distribute stays
+under the same licence, with its source. The Barlow fonts are under the SIL Open Font
+License (`web/static/fonts/OFL.txt`).
+
 ## Without norns
 
 `desktop/` is the same app for a computer (macOS, Windows, Linux): the same player and
@@ -34,7 +40,7 @@ norns/liveset_manager/  → install as dust/code/liveset_manager/
   lib/mod.lua           optional mod: starts the web editor at boot when set to "always"
   web/server.py         web editor backend (Python standard library only)
   web/static/           editor UI (no framework, no CDN — works offline)
-  data/devices.json     default device profiles, copied on first run
+  data/devices.json     the device library a first run starts with (empty)
   lib/player.lua        the player: sections, transitions, mix, macros, TEMP, build-ups
   liveset_manager.lua   the norns script (screen and keys)
 desktop/                the same app for a computer (Live page instead of the norns screen)

@@ -24,8 +24,8 @@ remplace l'écran du norns, et l'éditeur est le même.
 
 ## Votre premier Liveset
 
-1. Page **Machines** : vérifiez les profils de vos instruments (deux exemples Elektron sont
-   fournis). Ajoutez ceux qui manquent, et importez leurs CC depuis midi.guide. Voir
+1. Page **Machines** : décrivez chacun de vos instruments (la bibliothèque est vide au départ) :
+   **Ajouter une machine**, puis importez ses CC depuis midi.guide. Voir
    [Profils de machines](devices.md).
 2. Page **Livesets** : **+ Nouveau setup** (votre rig, par exemple `Setup live`) : nommez-le,
    cochez les machines qu'il utilise et choisissez le maître d'horloge. Puis, dans sa carte,

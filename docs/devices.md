@@ -30,8 +30,9 @@ tracks per row and the MIDI channels against the device.
 
 ## Example: Elektron Digitakt II and Digitone
 
-The two profiles that ship with the app, with the device settings they were measured with
-(SETTINGS > MIDI CONFIG). Here the Digitakt II is the clock master and the Digitone follows
+Two profiles used on stage, with the device settings they were measured with (SETTINGS >
+MIDI CONFIG). They do not ship with the app: describe them on the Devices page with the
+values below. Here the Digitakt II is the clock master and the Digitone follows
 norns over USB: no DIN cable.
 
 **Digitakt II (clock master)**

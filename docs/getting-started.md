@@ -22,8 +22,8 @@ replaces the norns screen, and the editor is the same.
 
 ## Your first Liveset
 
-1. **Devices** page: check the profiles of your instruments (two Elektron examples ship with
-   the app). Add a missing one, and import its CCs from midi.guide. See
+1. **Devices** page: describe each of your instruments (the library starts empty): **Add a
+   device**, then import its CCs from midi.guide. See
    [Device profiles](devices.md).
 2. **Livesets** page: **+ New setup** (your rig, for example `Live rig`): name it, tick the
    devices it uses and choose the clock master. Then, in its card, **+ New Liveset** and
