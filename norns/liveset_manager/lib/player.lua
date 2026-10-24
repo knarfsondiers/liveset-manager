@@ -19,20 +19,35 @@ Player.armed = nil       -- index of the section waiting to start
 Player.pending = {}      -- device id -> true while waiting for its echo
 Player.pattern_now = {} -- device id -> pattern name currently playing
 Player.running = false
-Player.MIX = { "kick", "bass", "drums", "instrument" }
-Player.cut = { kick = false, bass = false, drums = false, instrument = false }  -- group cuts
-Player.controls = {}     -- "port name|ch|cc" (or "|n<note>") -> { action = "cut", group = "kick" }
+-- mix groups: each Liveset has its own (mix_groups: { id, name, color }), up to 8; a
+-- Liveset without them has these four. Tracks name their group by id.
+Player.MAX_GROUPS = 8
+Player.DEFAULT_GROUPS = { { id = "kick" }, { id = "bass" }, { id = "drums" }, { id = "instrument" } }
+Player.cut = {}          -- group id -> true while the group is cut
+Player.controls = {}     -- "port name|ch|cc" (or "|n<note>") -> { action = "cut", group = 1 }
 -- everything a controller button (or knob, for macro slots) can be learned for
 Player.SLOTS = 16
 Player.ACTIONS = {
   { action = "section", dir = -1 }, { action = "section", dir = 1 },
-  { action = "cut", group = "kick" }, { action = "cut", group = "bass" },
-  { action = "cut", group = "drums" }, { action = "cut", group = "instrument" },
-  { action = "temp" },
 }
+-- a controller cuts a group by its place in the Liveset's list (controls serve every Liveset)
+for k = 1, Player.MAX_GROUPS do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "cut", group = k } end
+Player.ACTIONS[#Player.ACTIONS + 1] = { action = "temp" }
 for k = 1, Player.SLOTS do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "macro", slot = k } end
 Player.ACTIONS[#Player.ACTIONS + 1] = { action = "snap_store" }
 for k = 1, 16 do Player.ACTIONS[#Player.ACTIONS + 1] = { action = "snap", pad = k } end
+
+function Player.groups()
+  local g = Player.project and Player.project.mix_groups
+  return (type(g) == "table" and #g > 0) and g or Player.DEFAULT_GROUPS
+end
+-- the group at a place in the list, and the place of a group
+function Player.group_at(k) local g = Player.groups()[k] return g and g.id end
+function Player.group_index(id)
+  for k, g in ipairs(Player.groups()) do if g.id == id then return k end end
+end
+-- controls learned before groups could be made name the four groups; they are 1 to 4
+local LEGACY_GROUP = { kick = 1, bass = 2, drums = 3, instrument = 4 }
 Player.learning = nil    -- action waiting for a control to be moved
 Player.known = {}        -- "device|channel|cc" -> last value sent to or received from a device
 Player.slots = {}        -- slot -> macro, for the section playing (project slots, overridden by the section)
@@ -65,6 +80,9 @@ function Player.load_settings()
   local s = json.read(DATA .. "settings.json") or {}
   Player.mute_quantize = tonumber(s.mute_quantize) or 4
   Player.controls = s.controls or {}
+  for _, a in pairs(Player.controls) do
+    if a.action == "cut" and LEGACY_GROUP[a.group] then a.group = LEGACY_GROUP[a.group] end
+  end
   Player.snap.mode = s.snap_mode or Player.snap.mode
   Player.snap.bars = tonumber(s.snap_bars) or Player.snap.bars
   Player.snap.curve = s.snap_curve or Player.snap.curve
@@ -196,6 +214,7 @@ function Player.load_project(category, name)
   Player.project = json.read(DATA .. category .. "/" .. name .. ".json")
   Player.key = { category = category, name = name }
   Player.song, Player.current, Player.armed, Player.pending = nil, nil, nil, {}
+  Player.cut = {}          -- another Liveset, other groups
   Player.resolve_slots()
   Player.load_snaps()
   if Player.project then
@@ -505,14 +524,18 @@ function Player.feedback(action, value)
 end
 
 function Player.feedback_cuts()
-  for _, g in ipairs(Player.MIX) do Player.feedback({ action = "cut", group = g }, Player.cut[g] and 0 or 127) end
+  for k = 1, Player.MAX_GROUPS do
+    local id = Player.group_at(k)
+    Player.feedback({ action = "cut", group = k }, (id and not Player.cut[id]) and 127 or 0)
+  end
 end
 
 -- group cuts: a cut group is muted on every device, on top of the section's mutes.
 -- Levels are never touched: the mix stays the one made on the devices.
 function Player.set_cut(group, on)
   Player.cut[group] = on and true or false
-  Player.feedback({ action = "cut", group = group }, on and 0 or 127)
+  local k = Player.group_index(group)
+  if k then Player.feedback({ action = "cut", group = k }, on and 0 or 127) end
   for id, st in pairs(Player.live) do
     local d = Player.devices[id]
     if d.midi and d.mute and d.mute.mode == "cc" then
@@ -552,7 +575,11 @@ function Player.teach_cc(action)
   if action.action == "macro" then return Player.TEACH_MACRO_CC + action.slot - 1 end
   if action.action == "snap" then return Player.TEACH_SNAP_CC + action.pad - 1 end
   if action.action == "snap_store" then return Player.TEACH_STORE_CC end
-  for i, a in ipairs(Player.ACTIONS) do if same_action(a, action) then return Player.TEACH_CC + i - 1 end end
+  -- the CCs taught before groups could be made stay: sections 102-103, groups 1-4
+  -- 104-107, TEMP 108; groups 5-8 come after the snapshot store (109): 110-113
+  if action.action == "section" then return Player.TEACH_CC + (action.dir > 0 and 1 or 0) end
+  if action.action == "temp" then return Player.TEACH_CC + 6 end
+  if action.action == "cut" then return action.group <= 4 and Player.TEACH_CC + 1 + action.group or Player.TEACH_STORE_CC + action.group - 4 end
 end
 
 function Player.teach(action)
@@ -566,7 +593,7 @@ function Player.teach(action)
   end
   Player.learning = nil
   Player.save_setting("controls", Player.controls)
-  if action.action == "cut" then Player.feedback(action, Player.cut[action.group] and 0 or 127) end
+  if action.action == "cut" then Player.feedback(action, Player.cut[Player.group_at(action.group)] and 0 or 127) end
   if action.action == "temp" then Player.feedback(action, Player.temp and 127 or 0) end
   if action.action == "snap" or action.action == "snap_store" then Player.feedback_snaps() end
   Player.on_change()
@@ -618,11 +645,13 @@ function Player.on_control(port, ch, cc, val)
     -- CC: high = plays, low = cut, so a lit latching button means the group plays
     -- (a momentary button cuts while released, an encoder cuts below half-way).
     -- Note: each press toggles.
+    local g = Player.group_at(a.group)   -- this Liveset may have fewer groups
+    if not g then return end
     if note then
-      if val > 0 then Player.set_cut(a.group, not Player.cut[a.group]) end
+      if val > 0 then Player.set_cut(g, not Player.cut[g]) end
     else
       local on = val < 64
-      if on ~= Player.cut[a.group] then Player.set_cut(a.group, on) end
+      if on ~= (Player.cut[g] or false) then Player.set_cut(g, on) end
     end
   elseif a.action == "section" or a.action == "temp" or a.action == "snap_store" then
     -- a latching button sends high then low on alternate presses: both are presses;
@@ -1243,7 +1272,8 @@ end
 
 local function clear_cuts()
   for g in pairs(Player.cut) do
-    if Player.cut[g] then Player.feedback({ action = "cut", group = g }, 127) end
+    local k = Player.cut[g] and Player.group_index(g)
+    if k then Player.feedback({ action = "cut", group = k }, 127) end
     Player.cut[g] = false
   end
 end
@@ -1400,9 +1430,14 @@ end
 
 -- ---------- transitions ----------
 
+-- auto: the four first groups say it (kick and drums are rhythmic); in a group made for
+-- the Liveset, the track's part does (kick, snare, hats, cymbals, percs are rhythmic)
+local DRUM_ROLES = { kick = true, snare = true, hat = true, cymbal = true, perc = true }
+local FIRST_GROUPS = { kick = true, bass = true, drums = true, instrument = true }
 function Player.nature(tr)
   if tr.nature and tr.nature ~= "auto" then return tr.nature end
-  return (tr.mix == "kick" or tr.mix == "drums") and "rhythmic" or "tonal"
+  if FIRST_GROUPS[tr.mix] then return (tr.mix == "kick" or tr.mix == "drums") and "rhythmic" or "tonal" end
+  return DRUM_ROLES[Player.role(tr)] and "rhythmic" or "tonal"
 end
 local function not_rhythmic(tr) return Player.nature(tr) ~= "rhythmic" end
 

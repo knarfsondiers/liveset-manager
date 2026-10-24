@@ -19,6 +19,10 @@
   --bass: #ff9a1f;
   --drums: #f2c81d;
   --instrument: #34a3f4;
+  --green: #3ccf6e;           /* groups 5-8, chosen per Liveset */
+  --violet: #9b6bff;
+  --pink: #ff5fa8;
+  --teal: #22c7c0;
   --focus: #202328;
   --danger: #c0262d;
   --good: #1f8a4c;
@@ -198,6 +202,9 @@ textarea { width: 100%; min-height: 64px; resize: vertical; line-height: 1.35; }
 .pad:active:not(.unused) { transform: translateY(2px); box-shadow: none; }
 .mix-kick { --c: var(--kick); } .mix-bass { --c: var(--bass); }
 .mix-drums { --c: var(--drums); } .mix-instrument { --c: var(--instrument); }
+.mix-green { --c: var(--green); } .mix-violet { --c: var(--violet); }
+.mix-pink { --c: var(--pink); } .mix-teal { --c: var(--teal); }
+.mix-none { --c: var(--key-off-edge); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--ink-soft); font-size: 15px; }
 .legend > span { display: flex; align-items: center; gap: 6px; }
@@ -556,3 +563,10 @@ input.num { width: 64px; }
 .wire-sheet summary { cursor: pointer; font-weight: 600; }
 .wire-sheet .g-card { margin-top: 8px; }
 label.check { display: flex; gap: 6px; align-items: center; cursor: pointer; flex-wrap: wrap; }
+
+/* ---------- mix groups of a Liveset ---------- */
+.group-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.group-list li { display: grid; grid-template-columns: 24px 120px minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; }
+.group-num { color: var(--ink-soft); font-variant-numeric: tabular-nums; text-align: right; }
+.group-color { border-left: 12px solid var(--c); }
+@media (max-width: 640px) { .group-list li { grid-template-columns: 24px 1fr 1fr; } }

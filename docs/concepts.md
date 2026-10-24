@@ -35,10 +35,12 @@ A **track** says where a part lives: device + track number. It also carries:
   fx, other. It is guessed from the name (a track called *Sub Kick* is a kick) and can be
   set by hand. Transitions use it: a beat comes with its kick, hats and percs, its accents
   (snare, clap, cymbals) only where the same parts were playing.
-- a **mix group**: kick, bass, drums or instruments (its colour in the editor). Mix groups
-  can be cut live.
-- a **nature**: auto, rhythmic, tonal or texture. Auto means kick and drums are rhythmic,
-  the rest tonal. Transitions use it to decide what must stop when keys clash.
+- a **mix group**, one of the Liveset's (its colour in the editor). Mix groups can be cut
+  live. A new Liveset has Kick, Bass, Drums and Instrument; rename them, add some (up to 8)
+  or delete them on the Liveset page.
+- a **nature**: auto, rhythmic, tonal or texture. Auto means the Kick and Drums groups are
+  rhythmic and Bass and Instrument tonal; in a group of your own, the part decides (kick,
+  snare, hats, cymbals and percs are rhythmic). Transitions use it to decide what must stop when keys clash.
 
 ## Sections
 

@@ -65,11 +65,19 @@ local function transition_targets()
   return out
 end
 
+-- a group's name: its own, or the translated name of one of the four first groups
+local function group_name(g)
+  if g.name and g.name ~= "" then return g.name end
+  local k = "mix_" .. g.id
+  local s = t(k)
+  return s ~= k and s or g.id
+end
+
 local function list_for(p)
   if p == "projects" then return projects end
   if p == "songs" then return Player.project and Player.project.songs or {} end
   if p == "sections" then return Player.song and Player.song.sections or {} end
-  if p == "mix" then return Player.MIX end
+  if p == "mix" then return Player.groups() end
   if p == "transition" then return transition_targets() end
   if p == "controls" then return Player.ACTIONS end
   if p == "macros" then
@@ -125,7 +133,8 @@ local function action_label(a)
     local m = Player.slots[a.slot]
     return t("c_macro") .. " " .. a.slot .. (m and (" " .. (m.name or "")) or "")
   end
-  return t("c_cut") .. " " .. t("mix_" .. a.group)
+  local g = Player.groups()[a.group]
+  return t("c_cut") .. " " .. a.group .. (g and (" " .. group_name(g)) or "")
 end
 
 -- "port|ch|cc" -> "cc 20 ch1", "port|ch|n60" -> "note 60 ch1"
@@ -314,29 +323,30 @@ function redraw()
 
   if p == "mix" then
     header(t("mix"), Player.learning and t("learn") or "")
-    for k, g in ipairs(Player.MIX) do
-      local x = (k - 1) * 32
-      local cut = Player.cut[g]
+    -- up to 4 groups: one row of big pads; 5 to 8: two rows of small ones
+    local groups = Player.groups()
+    local small = #groups > 4
+    for k, g in ipairs(groups) do
+      local x = ((k - 1) % 4) * 32
+      local y = small and (k > 4 and 38 or 14) or 16
+      local cut = Player.cut[g.id]
       local selected = (k == sel.mix)
       screen.level(cut and 2 or (selected and 15 or 8))
-      if cut then
-        screen.rect(x + 3, 16, 26, 26)
-        screen.stroke()
-      else
-        screen.rect(x + 3, 16, 26, 26)
-        screen.fill()
-      end
+      screen.rect(x + 3, y, 26, small and 10 or 26)
+      if cut then screen.stroke() else screen.fill() end
       screen.level(selected and 15 or 5)
-      screen.move(x + 16, 52)
-      screen.text_center(t("mix_" .. g))
-      if selected then
+      screen.move(x + 16, small and y + 19 or 52)
+      screen.text_center(group_name(g):sub(1, 7))
+      if selected and not small then
         screen.move(x + 4, 56)
         screen.line(x + 28, 56)
         screen.stroke()
       end
-      screen.level(3)
-      screen.move(x + 16, 63)
-      screen.text_center(cut and t("cut") or "")
+      if not small then
+        screen.level(3)
+        screen.move(x + 16, 63)
+        screen.text_center(cut and t("cut") or "")
+      end
     end
     if Player.learning and Player.learning.action == "cut" then
       screen.level(15)
@@ -344,7 +354,8 @@ function redraw()
       screen.fill()
       screen.level(0)
       screen.move(64, 35)
-      screen.text_center(t("learn_hint") .. " " .. t("mix_" .. Player.learning.group))
+      local lg = Player.groups()[Player.learning.group]
+      screen.text_center(t("learn_hint") .. " " .. (lg and group_name(lg) or Player.learning.group))
     end
   end
   if p == "macros" then
@@ -466,8 +477,8 @@ function key(n, z)
         if it then Player.start_transition(it.song) end
       end
     elseif p == "mix" then
-      local g = Player.MIX[sel.mix]
-      Player.set_cut(g, not Player.cut[g])
+      local g = Player.group_at(sel.mix)
+      if g then Player.set_cut(g, not Player.cut[g]) end
     elseif p == "controls" then
       local a = Player.ACTIONS[sel.controls]
       Player.learning = (Player.learning ~= a) and a or nil
@@ -483,7 +494,7 @@ function key(n, z)
       Player.learning = nil
     elseif p == "mix" then
       if Player.learning then Player.learning = nil
-      else Player.learning = { action = "cut", group = Player.MIX[sel.mix] } end
+      else Player.learning = { action = "cut", group = sel.mix } end
     elseif p == "snaps" and Player.song then
       Player.toggle_snap_store()
     elseif p == "sections" and Player.buildup then

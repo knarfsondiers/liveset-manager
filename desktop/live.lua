@@ -136,7 +136,7 @@ function Live.state()
     projects = Player.list_projects(),
     project = Player.key and { category = Player.key.category, name = Player.key.name } or nil,
     cue = Player.cue ~= nil, armed = Player.armed, current = Player.current,
-    cut = Player.cut, temp = Player.temp and Player.temp.count or nil,
+    cut = Player.cut, groups = Player.groups(), temp = Player.temp and Player.temp.count or nil,
     devices = {}, controllers = {}, slots = {}, learning = Player.learning ~= nil, learn_token = learn_token,
   }
   local pending = {}

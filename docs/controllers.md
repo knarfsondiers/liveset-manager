@@ -6,7 +6,7 @@ knobs are mapped to **actions**:
 | Action | Control | Behaviour |
 |---|---|---|
 | Previous section / Next section | button | During a transition, *next* plays the next step; while a step waits for a device, it forces it. |
-| Cut kick / bass / drums / instruments | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
+| Cut group 1–8 | button | CC: high = the group plays, low = cut (a lit latching button means the group plays). Note: each press toggles. The LED shows the state back. |
 | TEMP | button | First press catches, second press brings back. Lit while it listens. |
 | Store a snapshot (then a pad) | button | Lit while it waits for a pad: the next pad pressed is overwritten. |
 | Snapshot pad 1–16 | button | Empty: stores the values of this moment into it. Stored: recalls it, or overwrites it when Store was pressed just before. LED: bright (127) = last recalled or stored, dim (40) = stored, off = empty. |
@@ -29,5 +29,5 @@ These ways all write the same list:
   in its MIDI learn mode, select a button on it, then **E3**: norns sends that action's own
   CC to the controller.
 
-The CCs norns teaches, all on channel 16: 102–107 for previous / next section and the four
-cuts, 108 for TEMP, 70–85 for the 16 macro slots, 109 for Store a snapshot, 86–101 for the 16 snapshot pads.
+The CCs norns teaches, all on channel 16: 102–107 for previous / next section and cut groups 1–4,
+108 for TEMP, 110–113 for cut groups 5–8, 70–85 for the 16 macro slots, 109 for Store a snapshot, 86–101 for the 16 snapshot pads.

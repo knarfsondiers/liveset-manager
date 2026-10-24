@@ -37,10 +37,12 @@ Une **piste** dit où vit une partie : machine + numéro de piste. Elle porte au
   peut se choisir à la main. Les transitions s'en servent : un beat arrive avec son kick, ses
   hats et ses percs, ses accents (snare, clap, cymbales) seulement là où les mêmes parties
   jouaient.
-- un **groupe de mix** : kick, basse, drums ou instrus (sa couleur dans l'éditeur). Les
-  groupes de mix peuvent être coupés en live.
-- une **nature** : auto, rythmique, tonale ou texture. Auto signifie que kick et drums sont
-  rythmiques, le reste tonal. Les transitions s'en servent pour décider ce qui doit s'arrêter
+- un **groupe de mix**, parmi ceux du Liveset (sa couleur dans l'éditeur). Les groupes de
+  mix peuvent être coupés en live. Un nouveau Liveset a Kick, Basse, Drums et Instru ;
+  renommez-les, ajoutez-en (jusqu'à 8) ou supprimez-les sur la page du Liveset.
+- une **nature** : auto, rythmique, tonale ou texture. Auto signifie que les groupes Kick et Drums
+  sont rythmiques, Basse et Instru tonals ; dans un groupe à vous, c'est le rôle qui décide
+  (kick, snare, charleys, cymbales et percs sont rythmiques). Les transitions s'en servent pour décider ce qui doit s'arrêter
   quand les tonalités se heurtent.
 
 ## Sections

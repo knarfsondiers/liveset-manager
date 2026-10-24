@@ -4,7 +4,18 @@
 // devices.json profiles — nothing here knows about a particular brand.
 
 const NOTE_MAX = 75;
-const MIX = ["kick", "bass", "drums", "instrument"];
+// mix groups: each Liveset has its own (mix_groups), up to 8; without them, these four.
+// Tracks name their group by id; a controller cuts a group by its place in the list.
+const DEFAULT_GROUPS = [{ id: "kick" }, { id: "bass" }, { id: "drums" }, { id: "instrument" }];
+const MAX_GROUPS = 8;
+const GROUP_COLORS = ["kick", "bass", "drums", "instrument", "green", "violet", "pink", "teal"];
+const groupsOf = (P) => (P && P.mix_groups && P.mix_groups.length ? P.mix_groups : DEFAULT_GROUPS);
+const groupName = (g) => g.name || t("mix." + g.id);
+const groupColor = (g) => g.color || (GROUP_COLORS.includes(g.id) ? g.id : "instrument");
+function mixClass(id, P = S.project) {
+  const g = groupsOf(P).find((x) => x.id === id);
+  return "mix-" + (g ? groupColor(g) : "none");
+}
 const NATURES = ["auto", "rhythmic", "tonal", "texture"];
 // what a track plays: transitions only bring in the parts that were already playing
 const ROLES = ["kick", "snare", "hat", "cymbal", "perc", "bass", "lead", "chords", "pad", "arp", "vocal", "fx", "other"];
@@ -737,6 +748,48 @@ function viewProject() {
   const tol = h("input", { type: "number", min: 0, max: 40, step: 1, value: P.tempo_range ?? 6, style: "width:70px",
     onchange: (e) => { P.tempo_range = Math.max(0, Math.min(40, +e.target.value || 0)); e.target.value = P.tempo_range; delete P.bpm_tolerance; touch(); } });
 
+  // the Liveset's mix groups (the four first ones until changed). Their order is the one
+  // controllers use: "Cut group 1" cuts the first.
+  const groupsBox = h("div", { class: "plate settings mix-groups" });
+  function editGroups(f) {
+    if (!P.mix_groups || !P.mix_groups.length) P.mix_groups = DEFAULT_GROUPS.map((g) => ({ ...g }));
+    f(P.mix_groups); touch(); drawGroups();
+  }
+  const usedBy = (id) => P.songs.reduce((n, s) => n + s.tracks.filter((tr) => tr.mix === id).length, 0);
+  function removeGroup(i) {
+    const g = groupsOf(P)[i], n = usedBy(g.id);
+    const go = () => editGroups((l) => {
+      l.splice(i, 1);
+      for (const s of P.songs) for (const tr of s.tracks) if (tr.mix === g.id) tr.mix = "";
+    });
+    if (!n) return go();
+    confirmDialog({ title: t("confirm.delete"), ok: t("groups.delete"), text: t("groups.delete.confirm", { name: groupName(g), n }), onOk: go });
+  }
+  function addGroup() {
+    editGroups((l) => {
+      const taken = new Set(l.map(groupColor));
+      l.push({ id: "g" + uid(), name: t("groups.new", { n: l.length + 1 }), color: GROUP_COLORS.find((c) => !taken.has(c)) || "instrument" });
+    });
+  }
+  function drawGroups() {
+    const gs = groupsOf(P);
+    fill(groupsBox,
+      h("h2", { class: "block-title" }, t("groups.title")),
+      h("p", { class: "hint", style: "margin:0" }, t("groups.hint")),
+      h("ol", { class: "group-list" }, gs.map((g, i) => h("li", {},
+        h("span", { class: "group-num" }, i + 1),
+        h("select", { class: "group-color mix-" + groupColor(g), "aria-label": t("groups.color"),
+          onchange: (e) => editGroups((l) => { l[i].color = e.target.value; }) },
+          GROUP_COLORS.map((c) => h("option", { value: c, selected: c === groupColor(g) }, t("color." + c)))),
+        h("input", { type: "text", maxlength: 16, value: groupName(g), "aria-label": t("groups.name"),
+          onchange: (e) => editGroups((l) => { const v = e.target.value.trim(); if (v) l[i].name = v; else delete l[i].name; }) }),
+        h("button", { class: "btn quiet small", type: "button", disabled: i === 0, "aria-label": t("project.up"), onclick: () => editGroups((l) => arrayMove(l, i, i - 1)) }, "▲"),
+        h("button", { class: "btn quiet small", type: "button", disabled: i === gs.length - 1, "aria-label": t("project.down"), onclick: () => editGroups((l) => arrayMove(l, i, i + 1)) }, "▼"),
+        h("button", { class: "btn quiet small danger", type: "button", disabled: gs.length <= 1, onclick: () => removeGroup(i) }, t("groups.delete"))))),
+      gs.length < MAX_GROUPS ? h("button", { class: "btn small", type: "button", onclick: addGroup }, "+ " + t("groups.add")) : null);
+  }
+  drawGroups();
+
   mount(
     conflictBanner(),
     h("h1", { class: "page-title" }, P.name),
@@ -757,6 +810,7 @@ function viewProject() {
       t("project.macros", { n: (P.macros || []).length })), h("span", { class: "hint" }, t("project.macros.hint"))),
     h("div", { class: "inline-form" }, h("label", { class: "readout" }, h("span", {}, t("project.tolerance")),
       h("span", { style: "display:flex;gap:6px;align-items:center;font-size:16px;color:inherit" }, "±", tol, "BPM")), h("span", { class: "hint" }, t("project.tolerance.hint"))),
+    groupsBox,
   );
 }
 
@@ -804,7 +858,8 @@ async function goLive(c, p, id) {
 
 // a new track starts muted in every existing section: light it where it plays
 function newTrack(song, device, n) {
-  const tr = { id: uid(), device, track: n, name: "", mix: "instrument", nature: "auto", note: "" };
+  const gs = groupsOf(S.project), g = gs.find((x) => x.id === "instrument") || gs[gs.length - 1];
+  const tr = { id: uid(), device, track: n, name: "", mix: g ? g.id : "", nature: "auto", note: "" };
   for (const sec of song.sections) { sec.muted = sec.muted || {}; sec.muted[tr.id] = true; }
   return tr;
 }
@@ -838,7 +893,7 @@ function songBody(song) {
     h("div", { class: "sections-head" },
       h("h2", { class: "block-title" }, t("song.sections")),
       h("span", { class: "legend" },
-        MIX.map((m) => h("span", {}, h("span", { class: "pad on mix-" + m }), t("mix." + m))),
+        groupsOf(S.project).map((g) => h("span", {}, h("span", { class: "pad on " + mixClass(g.id) }), groupName(g))),
         h("span", {}, h("span", { class: "pad" }), t("song.legend.off")))),
     song.tracks.length ? null : h("p", { class: "empty plate" }, t("song.empty")),
     rows,
@@ -909,7 +964,7 @@ function sectionRow(song, sec, i, devices) {
         if (!tr) return h("span", { class: "pad unused", "aria-hidden": "true" });
         const on = !sec.muted[tr.id];
         const label = (tr.name || addr(tr));
-        return h("button", { type: "button", class: "pad mix-" + tr.mix + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
+        return h("button", { type: "button", class: "pad " + mixClass(tr.mix) + (on ? " on" : ""), "aria-pressed": on ? "true" : "false",
           title: addr(tr) + " " + (tr.name || ""), "aria-label": label + " — " + t(on ? "song.legend.on" : "song.legend.off"),
           onclick: (e) => {
             const now = !!sec.muted[tr.id];               // muted now -> will play
@@ -977,7 +1032,7 @@ function faceplate(song, device, { current, onPick }) {
         const n = k + 1, used = byNum.get(n), isCurrent = current && current.device === device && current.track === n;
         return h("button", {
           type: "button",
-          class: "fkey" + (used ? " used mix-" + used.mix : "") + (isCurrent ? " current" : ""),
+          class: "fkey" + (used ? " used " + mixClass(used.mix) : "") + (isCurrent ? " current" : ""),
           "aria-pressed": isCurrent ? "true" : "false",
           title: used ? addr(used) + " — " + (used.name || "") : device + " " + n,
           onclick: () => onPick(device, n, used),
@@ -1030,7 +1085,8 @@ function editTrack(song, tr) {
       h("div", { class: "field-row" },
         h("label", { class: "field" }, h("span", {}, t("track.mix")),
           h("select", { onchange: (e) => { tr.mix = e.target.value; touch(); drawPlates(); } },
-            MIX.map((m) => h("option", { value: m, selected: m === tr.mix }, t("mix." + m))))),
+            groupsOf(S.project).map((g) => h("option", { value: g.id, selected: g.id === tr.mix }, groupName(g))),
+            h("option", { value: "", selected: !groupsOf(S.project).some((g) => g.id === tr.mix) }, t("mix.none")))),
         h("label", { class: "field" }, h("span", {}, t("track.nature")),
           h("select", { onchange: (e) => { tr.nature = e.target.value; touch(); } },
             NATURES.map((n) => h("option", { value: n, selected: n === (tr.nature || "auto") }, t("nature." + n)))))),
@@ -1987,15 +2043,15 @@ async function editMachine(id, p) {
 const SLOTS = 16;
 const ACTIONS = [
   { action: "section", dir: -1 }, { action: "section", dir: 1 },
-  { action: "cut", group: "kick" }, { action: "cut", group: "bass" },
-  { action: "cut", group: "drums" }, { action: "cut", group: "instrument" },
+  ...Array.from({ length: MAX_GROUPS }, (_, k) => ({ action: "cut", group: k + 1 })),
   { action: "temp" },
   ...Array.from({ length: SLOTS }, (_, k) => ({ action: "macro", slot: k + 1 })),
   { action: "snap_store" },
   ...Array.from({ length: 16 }, (_, k) => ({ action: "snap", pad: k + 1 })),
 ];
-const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action === "cut" ? "cut." + a.group : a.action;
-const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : a.action === "snap" ? t("action.snap", { n: a.pad }) : t("action." + actionKey(a));
+const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action;
+const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : a.action === "snap" ? t("action.snap", { n: a.pad })
+  : a.action === "cut" ? t("action.cut", { n: a.group }) : t("action." + actionKey(a));
 const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot && a.pad === b.pad;
 function parseControl(k) {
   const m = /^(.*)\|(\d+)\|(n?)(\d+)$/.exec(k);
@@ -2022,7 +2078,11 @@ async function viewControllers() {
   if (S.live) try { ports = (await api("GET", "live")).controllers || []; } catch (e) { /* keep all ports */ }
   // one row per action, from the mapping (or empty)
   const rows = ACTIONS.map((a) => ({ a, c: null }));
+  // controls learned before groups could be made name the four groups: they are 1 to 4
+  const LEGACY_GROUP = { kick: 1, bass: 2, drums: 3, instrument: 4 };
   function readRows(controls) {
+    controls = Object.fromEntries(Object.entries(controls || {}).map(([k, a]) =>
+      [k, a.action === "cut" && LEGACY_GROUP[a.group] ? { ...a, group: LEGACY_GROUP[a.group] } : a]));
     for (const r of rows) {
       const k = Object.keys(controls || {}).find((k) => sameAction(controls[k], r.a));
       r.c = (k && parseControl(k)) || null;
@@ -2363,8 +2423,11 @@ function renderLive(st) {
   }
 
   const mix = h("section", { class: "plate live-panel" }, h("h2", { class: "block-title" }, t("live.mix")),
-    h("div", { class: "live-mix" }, MIX.map((g) => h("button", { class: "live-group mix-" + g + (st.cut[g] ? "" : " on"),
-      "aria-pressed": st.cut[g] ? "false" : "true", onclick: () => liveAct("cut", g) }, t("mix." + g)))));
+    h("div", { class: "live-mix" }, (st.groups && st.groups.length ? st.groups : DEFAULT_GROUPS).map((g) => {
+      const cut = !!(st.cut && st.cut[g.id]);
+      return h("button", { class: "live-group mix-" + groupColor(g) + (cut ? "" : " on"),
+        "aria-pressed": cut ? "false" : "true", onclick: () => liveAct("cut", g.id) }, groupName(g));
+    })));
 
   const macros = h("section", { class: "plate live-panel" }, h("h2", { class: "block-title" }, "Macros"),
     h("div", { class: "live-macros" }, st.slots.map((m, i) => h("label", { class: "live-slot" + (m ? " scope-" + m.scope : " empty") },
