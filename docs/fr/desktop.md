@@ -111,4 +111,4 @@ l'onglet Actions, ou poussez un tag `desktop-v…`).
 virtuelles : un maître d'horloge qui renvoie l'écho de ses changements de pattern, et une
 machine qui suit l'horloge et mesure celle qu'elle reçoit. Dans une copie de vos données
 (`LIVESET_HOME`), réglez le port MIDI du profil de votre maître d'horloge sur
-`Fake Digitakt II`, et celui d'une machine qui suit l'horloge sur `Fake Digitone`.
+`Fake Master`, et celui d'une machine qui suit l'horloge sur `Fake Follower`.

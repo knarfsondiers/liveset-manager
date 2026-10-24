@@ -28,16 +28,10 @@ Three ways, which all write the same list:
 
 The CCs norns teaches, all on channel 16: 102–107 for previous / next section and the four
 cuts, 108 for TEMP, 70–85 for the 16 macro slots, 109 for Store a snapshot, 86–101 for the 16 snapshot pads.
-The presets below do not map snapshots.
 
-## Presets
+## Standard map
 
-The Controllers page has starting points. Check them on your unit: some were written from
-the manufacturer's factory settings and not yet tried.
+The Controllers page applies these CCs to the port you choose, all actions at once
+(**Standard map**, then **Apply**). Set your controller to send them: any programmable
+controller can, from its editor or its MIDI learn mode (or taught from norns, above).
 
-| Controller | Mapping |
-|---|---|
-| Melbourne Instruments Roto-Control | channel 16: buttons CC 102–108 (as toggles), knobs CC 70–85 (two pages of 8) |
-| Oxi E16 | channel 16: buttons CC 102–108, the 16 encoders CC 70–85 |
-| DJ TechTools Midi Fighter Twister | factory bank 1: pushes on channel 2 (CC 0–3 cuts, 4–5 sections, 6 TEMP), encoders on channel 1 (CC 0–15 macro slots). Set pushes 1–4 to CC Toggle in Midi Fighter Utility. |
-| Novation Launch Control XL | factory template 1 (channel 9): track control buttons 1–4 (notes 73–76) cuts, ◀ ▶ (CC 106–107) sections, button 5 (note 77) TEMP, knob rows 1–2 (CC 13–20, 29–36) macro slots |

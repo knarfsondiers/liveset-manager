@@ -1996,17 +1996,12 @@ const ACTIONS = [
 const actionKey = (a) => a.action === "section" ? "section" + (a.dir > 0 ? "+" : "-") : a.action === "cut" ? "cut." + a.group : a.action;
 const actionLabel = (a) => a.action === "macro" ? t("action.macro", { n: a.slot }) : a.action === "snap" ? t("action.snap", { n: a.pad }) : t("action." + actionKey(a));
 const sameAction = (a, b) => a.action === b.action && a.group === b.group && a.dir === b.dir && a.slot === b.slot && a.pad === b.pad;
-// port: the name norns shows for the controller. map: one control per action, same order as
-// ACTIONS: a number (CC), "n<note>", or [channel, CC or note] when not on the preset's channel.
-// Programmable controllers use the CCs norns sends in teach mode (channel 16: CC 102-107
-// sections and cuts, 108 TEMP, 70-85 macro slots, 109 snapshot store, 86-101 snapshot pads).
+// the standard map, one CC per action in ACTIONS order, on channel 16: the CCs norns sends
+// in teach mode (102-107 sections and cuts, 108 TEMP, 70-85 macro slots, 109 snapshot
+// store, 86-101 snapshot pads). Any programmable controller can be set to send them.
 const range = (a, n) => Array.from({ length: n }, (_, k) => a + k);
-const CONTROLLER_PRESETS = [
-  { id: "roto", port: "Roto-Control", ch: 16, map: [102, 103, 104, 105, 106, 107, 108, ...range(70, 16)] },
-  { id: "e16", port: "E16", ch: 16, map: [102, 103, 104, 105, 106, 107, 108, ...range(70, 16)] },
-  { id: "twister", port: "Midi Fighter Twister", ch: 2, map: [4, 5, 0, 1, 2, 3, 6, ...range(0, 16).map((n) => [1, n])] },
-  { id: "lcxl", port: "Launch Control XL", ch: 9, map: [106, 107, "n73", "n74", "n75", "n76", "n77", ...range(13, 8), ...range(29, 8)] },
-];
+const STANDARD_CH = 16;
+const STANDARD_MAP = [102, 103, 104, 105, 106, 107, 108, ...range(70, 16), 109, ...range(86, 16)];
 function parseControl(k) {
   const m = /^(.*)\|(\d+)\|(n?)(\d+)$/.exec(k);
   return m ? { port: m[1], ch: +m[2], note: !!m[3], num: +m[4] } : null;
@@ -2056,18 +2051,11 @@ async function viewControllers() {
       }));
   }
   draw();
-  const presetSel = h("select", {}, CONTROLLER_PRESETS.map((p) => h("option", { value: p.id }, t("controller." + p.id))));
-  const presetHelp = h("p", { class: "hint" });
-  const showHelp = () => { presetHelp.textContent = t("controller." + presetSel.value + ".help"); };
-  presetSel.onchange = showHelp; showHelp();
-  function applyPreset() {
-    const p = CONTROLLER_PRESETS.find((x) => x.id === presetSel.value);
-    // the port name as norns sees it, when a matching controller is plugged in
-    const port = ports.find((n) => n.toLowerCase().includes(p.port.toLowerCase())) || p.port;
-    rows.forEach((r, i) => {
-      const [ch, m] = Array.isArray(p.map[i]) ? p.map[i] : [p.ch, p.map[i]];
-      r.c = m == null ? null : { port, ch, note: typeof m === "string", num: typeof m === "string" ? +m.slice(1) : m };
-    });
+  const portIn = h("input", { type: "text", list: "cports", value: ports[0] || "", placeholder: t("controllers.port") });
+  function applyStandard() {
+    const port = portIn.value.trim();
+    if (!port) return portIn.focus();
+    rows.forEach((r, i) => { r.c = { port, ch: STANDARD_CH, note: false, num: STANDARD_MAP[i] }; });
     save(); draw();
   }
   mount(
@@ -2077,8 +2065,8 @@ async function viewControllers() {
     ports.length ? h("p", { class: "hint" }, t("controllers.seen", { ports: ports.join(", ") })) : null,
     h("div", { class: "plate settings" },
       h("h2", { class: "block-title" }, t("controllers.preset")),
-      h("div", { class: "inline-form", style: "margin:0" }, presetSel, h("button", { class: "btn", type: "button", onclick: applyPreset }, t("controllers.apply"))),
-      presetHelp),
+      h("div", { class: "inline-form", style: "margin:0" }, portIn, h("button", { class: "btn", type: "button", onclick: applyStandard }, t("controllers.apply"))),
+      h("p", { class: "hint" }, t("controllers.standard.help"))),
     h("h2", { class: "group-title" }, t("controllers.map")),
     table,
     h("p", { class: "hint" }, t("controllers.behaviour")),

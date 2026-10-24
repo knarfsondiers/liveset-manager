@@ -9,7 +9,7 @@ renvoie ses program change (program change send activé, sur le canal des patter
 sauvegardez son projet.
 
 **Une machine ignore les mutes ou les patterns.** Vérifiez ses canaux et ses réglages de
-réception (voir [Profils de machines](devices.md#exemple-elektron-digitakt-ii-et-digitone)).
+réception (voir [Profils de machines](devices.md#exemple--une-boîte-à-rythmes-et-un-synthé)).
 Certaines machines perdent les réglages MIDI qui n'ont pas été sauvegardés dans leur projet :
 après tout réglage MIDI, sauvegardez le projet sur la machine, et éteignez le norns par SLEEP
 plutôt qu'à la multiprise.
@@ -26,8 +26,7 @@ première section où joue le kick est utilisée.
 transport (start / stop) sur le port qu'utilise le norns.
 
 **Les potards de mes machines n'arrivent pas à TEMP.** La machine doit envoyer ses CC quand
-vous tournez ses potards (parameter output = CC, output channel = track channel sur les
-machines Elektron).
+vous tournez ses potards, sur le canal de la piste.
 
 **L'éditeur web ne s'ouvre pas.** Sur le norns, il tourne quand le script liveset_manager
 tourne (ou toujours, voir [Pour démarrer](getting-started.md)). Utilisez
@@ -42,6 +41,6 @@ pas.** Regardez le **Câblage MIDI** du setup (voir [Profils de machines](device
 une boucle MIDI, ou un câble DIN qui porte les CC et les program changes d'une machine vers
 une autre sur les mêmes canaux. Débranchez un câble à la fois pour trouver le coupable.
 
-**Une machine affiche *(port de DT)*.** Son profil reconnaît le même port USB
+**Une machine affiche *(port de DRM)*.** Son profil reconnaît le même port USB
 qu'une autre machine du setup. Donnez-lui son propre port, ou décochez *en USB* dans le
 câblage si elle n'est branchée qu'en DIN.

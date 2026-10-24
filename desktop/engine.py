@@ -25,7 +25,7 @@ REALTIME = {0xF8, 0xFA, 0xFB, 0xFC}
 # and the 16 slots fill with the app itself (Raspberry Pi, 24/10)
 CLIENT = "Liveset Manager"
 NOT_DEVICES = (CLIENT + ":", "Midi Through:")
-ALSA_ADDRESS = re.compile(r" \d+:\d+$")   # "Digitakt II:Digitakt II MIDI 1 20:0"
+ALSA_ADDRESS = re.compile(r" \d+:\d+$")   # "Synth:Synth MIDI 1 20:0"
 
 
 def port_label(name):

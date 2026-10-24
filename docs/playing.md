@@ -91,8 +91,8 @@ a Liveset macro, `M` a song macro and `S` a section macro.
 16 snapshot pads per song (a 4x4 grid; changing song changes the bank). A snapshot stores
 every value norns knows at that moment on the setup's devices: the ones it sent (section
 settings, macros, build-ups, earlier recalls) and the ones it saw coming from the devices
-(knobs you turned). Elektron devices never report their state: a parameter never sent nor
-touched is not in it. The macros' values are stored too. **Mutes** are stored only when
+(knobs you turned). Devices do not report their state: a parameter never sent nor touched
+is not in it. The macros' values are stored too. **Mutes** are stored only when
 *Store with the mutes* is on at store time (the pad then shows `· M`). A device that
 reloads its kit on a pattern switch forgets what was known of it (same rule as TEMP).
 
@@ -139,7 +139,7 @@ parameter, the value it comes back to and the current one, and whether that valu
 guessed from your move, or still a single value seen (keep turning to make it exact).
 
 Your devices must send their CCs when you turn their knobs (see
-[Device profiles](devices.md#example-elektron-digitakt-ii-and-digitone)).
+[Device profiles](devices.md#example-a-drum-machine-and-a-synth)).
 
 ## Build-ups
 

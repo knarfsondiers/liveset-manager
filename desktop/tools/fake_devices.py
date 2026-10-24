@@ -2,13 +2,13 @@
 """Two fake devices on virtual MIDI ports (macOS / Linux), to try the desktop app
 without instruments and measure its timing:
 
-* "Fake Digitakt II": clock master. Sends Start then the MIDI clock, echoes a program
-  change half a beat before the bar where it switches (as the Digitakt II does), logs
+* "Fake Master": clock master. Sends Start then the MIDI clock, echoes a program
+  change half a beat before the bar where it switches (as an echoing device does), logs
   the mutes and CCs it gets with their position in the bar.
-* "Fake Digitone": follower. Measures the clock the app relays to it.
+* "Fake Follower": follower. Measures the clock the app relays to it.
 
-Usage: fake_devices.py [seconds] [bpm]. Give the two devices port_match "Fake Digitakt II"
-and "Fake Digitone" (or use a copy of your data where they are renamed).
+Usage: fake_devices.py [seconds] [bpm]. Give the two devices port_match "Fake Master"
+and "Fake Follower" (or use a copy of your data where they are renamed).
 """
 import statistics
 import sys
@@ -32,8 +32,8 @@ def port(name):
     return o, i
 
 
-dt_out, dt_in = port("Fake Digitakt II")
-dn_out, dn_in = port("Fake Digitone")
+dt_out, dt_in = port("Fake Master")
+dn_out, dn_in = port("Fake Follower")
 state = {"ticks": -1, "t0": None, "pending_pc": None}
 log, dn_ticks = [], []
 
@@ -90,9 +90,9 @@ dt_out.send_message([0xFC])
 time.sleep(0.3)
 
 iv = [b - a for a, b in zip(dn_ticks, dn_ticks[1:])]
-print("\nclock as the Digitone gets it: %d ticks, interval %.3f ms (ideal %.3f), jitter (stdev) %.3f ms, worst %.3f ms"
+print("\nclock as the follower gets it: %d ticks, interval %.3f ms (ideal %.3f), jitter (stdev) %.3f ms, worst %.3f ms"
       % (len(dn_ticks), statistics.mean(iv) * 1000, TICK * 1000, statistics.pstdev(iv) * 1000,
-         max(abs(x - TICK) for x in iv) * 1000) if len(iv) > 2 else "\nno clock relayed to the Digitone")
+         max(abs(x - TICK) for x in iv) * 1000) if len(iv) > 2 else "\nno clock relayed to the follower")
 print("\nevents (beat.position in bar):")
 for b, what in log:
     print("  bar %3d beat %.3f  %s" % (int(b // 4) + 1, b % 4 + 1, what))

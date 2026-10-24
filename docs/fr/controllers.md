@@ -29,16 +29,11 @@ Trois façons, qui écrivent toutes la même liste :
 
 Les CC que le norns enseigne, tous sur le canal 16 : 102–107 pour section précédente /
 suivante et les quatre coupes, 108 pour TEMP, 70–85 pour les 16 slots de macros, 109 pour Mémoriser un snapshot, 86–101 pour les 16 pads de snapshot.
-Les préréglages ci-dessous n'affectent pas les snapshots.
 
-## Préréglages
+## Plan standard
 
-La page Contrôleurs propose des points de départ. Vérifiez-les sur votre appareil : certains
-ont été écrits d'après les réglages d'usine du fabricant et pas encore essayés.
+La page Contrôleurs applique ces CC au port que vous choisissez, toutes les actions d'un coup
+(**Plan standard**, puis **Appliquer**). Réglez votre contrôleur pour qu'il les envoie :
+n'importe quel contrôleur programmable le peut, depuis son éditeur ou son mode MIDI learn (ou
+enseigné depuis le norns, plus haut).
 
-| Contrôleur | Affectation |
-|---|---|
-| Melbourne Instruments Roto-Control | canal 16 : boutons CC 102–108 (en bascule), potards CC 70–85 (deux pages de 8) |
-| Oxi E16 | canal 16 : boutons CC 102–108, les 16 encodeurs CC 70–85 |
-| DJ TechTools Midi Fighter Twister | banque 1 d'usine : appuis sur le canal 2 (CC 0–3 coupes, 4–5 sections, 6 TEMP), encodeurs sur le canal 1 (CC 0–15 slots de macros). Passez les appuis 1–4 en CC Toggle dans Midi Fighter Utility. |
-| Novation Launch Control XL | template d'usine 1 (canal 9) : boutons track control 1–4 (notes 73–76) coupes, ◀ ▶ (CC 106–107) sections, bouton 5 (note 77) TEMP, rangées de potards 1–2 (CC 13–20, 29–36) slots de macros |

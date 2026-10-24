@@ -44,4 +44,4 @@ wakes. Measured on a Mac with virtual devices at 126 BPM: steadiness ±0.4 ms, r
 `tools/fake_devices.py [seconds] [bpm]` (macOS, Linux) opens two virtual devices, a clock
 master that echoes its pattern changes and a follower that measures the clock it gets.
 In a copy of your data (`LIVESET_HOME`), set the port of a clock master's profile to
-`Fake Digitakt II` and of a follower's to `Fake Digitone`.
+`Fake Master` and of a follower's to `Fake Follower`.

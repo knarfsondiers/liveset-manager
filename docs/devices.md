@@ -7,9 +7,9 @@ their devices from this library.
 
 | Field | What it is |
 |---|---|
-| **Short name (id)** | Up to 8 letters or digits (`DT`, `DN`, `RTM`). Shown on faceplates, patterns and the norns screen. Cannot be changed later. |
+| **Short name (id)** | Up to 8 letters or digits (`DRM`, `SYN`, `BASS`). Shown on faceplates, patterns and the norns screen. Cannot be changed later. |
 | **Name** | The full name. |
-| **MIDI port** | A part of the port name norns (or the computer) shows, e.g. `Digitakt II`. The ports seen right now are listed below the field. |
+| **MIDI port** | A part of the port name norns (or the computer) shows, e.g. the model name. The ports seen right now are listed below the field. |
 | **Tracks** | Number of tracks, and **tracks per row** to lay the faceplate out as on the device (2 rows of 8 → 8). A preview is drawn. |
 | **Channels** | *One channel per track* (track 1 on channel 1, track 2 on channel 2…) or *one channel* for the whole device. |
 | **Clock** | Master, follower or none: the default role; each setup can change it. |
@@ -28,40 +28,21 @@ internet on the computer running the browser, not on norns.
 midi.guide gives CCs, not the faceplate: after an import, check the number of tracks, the
 tracks per row and the MIDI channels against the device.
 
-## Example: Elektron Digitakt II and Digitone
+## Example: a drum machine and a synth
 
-Two profiles used on stage, with the device settings they were measured with (SETTINGS >
-MIDI CONFIG). They do not ship with the app: describe them on the Devices page with the
-values below. Here the Digitakt II is the clock master and the Digitone follows
-norns over USB: no DIN cable.
+A drum machine as clock master and a synth that follows, both on USB, no DIN cable. What
+their profiles say, and what to set on the devices (names vary from one maker to another):
 
-**Digitakt II (clock master)**
-
-- SYNC: clock send on, transport send on (and transport receive on, for build-up stops),
-  program change receive on, program change send on (the echo).
-- PORT CONFIG: input from and output to MIDI+USB, parameter output = CC, encoder and mute
-  destination = INT + EXT, receive CC/NRPN on, output channel = track channel (otherwise
-  the knobs send nothing).
-- CHANNELS: tracks 1–15 on channels 1–15, track 16 off, auto channel off, program change
-  in and out channel = 16. With the program change in channel on AUTO and auto channel off,
-  no program change is received.
-
-**Digitone (follower)**
-
-- SYSTEM > USB CONFIG = USB MIDI on norns (in Overbridge mode norns sees no MIDI port). In
-  the desktop app on a Mac, Overbridge works too, as long as Overbridge Engine runs: it
-  gives the device its MIDI ports (same names).
-- SYNC: clock receive on, transport receive on, program change receive and send on, clock
-  and transport send off.
-- PORT CONFIG: input and output USB, output channel = track channel, parameter output = CC,
-  encoder and mute destination = INT + EXT, receive CC/NRPN on.
-- CHANNELS: tracks 1–4 on channels 1–4, auto channel off, program change in and out
-  channel = 16.
-
-On both: mutes by CC 94 (1 = muted, 0 = playing), patterns by program change on
-channel 16, echoed about half a beat before the switch. Use the global track mute, not the
-pattern mute (CC 110 on the Digitakt II is saved in the pattern; on the Digitone it is an
-LFO destination). **After any MIDI setting, save the project on the device.**
+- **Drum machine (`DRM`, clock master)**: sends clock and transport; receives program
+  changes on its pattern channel and sends them back just before it switches (*Echo*);
+  mutes its tracks by CC; one channel per track.
+- **Synth (`SYN`, follows the clock)**: receives clock, transport and program changes on
+  its pattern channel; one channel per track.
+- **On both**: the pattern channel is not one of the track channels (channel 16 here);
+  knobs send CCs on the track's channel (otherwise TEMP and snapshots never see them); mute
+  the track globally rather than in the pattern, when the device offers both (a pattern
+  mute is saved in the pattern). **After any MIDI setting, save the project on the
+  device**: some forget the settings that were not saved.
 
 ## A setup's MIDI wiring
 
@@ -70,9 +51,9 @@ of the setup page:
 
 - **Devices**: each device of the setup is *on USB* (norns or the computer sees it) or not.
   Also add the **devices without a profile** that sit in the chain without being driven (an
-  effect that follows the clock, e.g. a Torso S-4), and tick *echoes its input* if it copies
+  effect that follows the clock), and tick *echoes its input* if it copies
   its MIDI IN to its MIDI OUT (soft thru). Profiles have the same setting.
-- **DIN cables**: `DT OUT → DN MIDI IN`, `DT THRU → S-4 MIDI IN`… A socket takes one cable.
+- **DIN cables**: `DRM OUT → SYN MIDI IN`, `DRM THRU → FX MIDI IN`… A socket takes one cable.
 
 An OUT carries what the device sends (and what it receives, with a soft thru). A THRU
 carries only what comes into its MIDI IN. The player follows the wiring: a device that gets
@@ -84,8 +65,8 @@ The diagram and the list under it show:
   playback starts;
 - **a THRU that carries nothing**, because nothing comes into its device's MIDI IN;
 - **channels that step on each other**: a DIN cable also carries knob CCs and program
-  changes. A Digitakt II into a Digitone's MIDI IN moves the Digitone's tracks 1–4 and
-  switches its pattern on channel 16;
+  changes. A drum machine into a synth's MIDI IN moves the synth's tracks that share
+  its channels, and switches its pattern when they share the pattern channel;
 - **two devices on one USB port**: only the first one is connected;
 - **a device that gets no clock**, or gets one it does not want.
 

@@ -7,7 +7,7 @@ once. Check that the device sends its program changes back (program change send 
 pattern channel) and save its project.
 
 **A device ignores mutes or patterns.** Check its channels and receive settings (see
-[Device profiles](devices.md#example-elektron-digitakt-ii-and-digitone)). Some devices lose
+[Device profiles](devices.md#example-a-drum-machine-and-a-synth)). Some devices lose
 MIDI settings that were not saved in their project: after any MIDI setting, save the
 project on the device, and turn norns off with SLEEP rather than at the power strip.
 
@@ -22,7 +22,7 @@ where the kick plays is used.
 (start / stop) on the port norns uses.
 
 **The knobs of my devices do not reach TEMP.** The device must send its CCs when you turn
-them (parameter output = CC, output channel = track channel on Elektron devices).
+them, on the track's channel.
 
 **The web editor does not open.** On norns it runs while the liveset_manager script runs
 (or always, see [Getting started](getting-started.md)). Use `http://norns.local:8080` from
@@ -36,6 +36,6 @@ setup's **MIDI wiring** (see [Device profiles](devices.md#a-setups-midi-wiring))
 loop, or a DIN cable carrying one device's CCs and program changes to another on the same
 channels. Unplug one cable at a time to find the culprit.
 
-**A device shows *(port of DT)*.** Its profile finds the same USB port as another device of
+**A device shows *(port of DRM)*.** Its profile finds the same USB port as another device of
 the setup. Give it its own port, or untick *on USB* in the wiring if it is plugged by DIN
 only.

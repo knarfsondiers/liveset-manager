@@ -94,7 +94,7 @@ Three levels, three pages: the Liveset's (from the Liveset page), the song's (**
 (n)** in the song header) and each section's (from a section row). Slots cascade: a song
 overrides the Liveset slots it sets, a section overrides the song's.
 
-- **Slots**: 16 slots, two rows of 8 (two pages of a Roto-Control, one of an E16). Each
+- **Slots**: 16 slots, two rows of 8. Each
   slot shows the name of its macro and where it comes from: Liveset (instrument colour),
   song (drums colour, yellow) or section (bass colour). A slot left on **= Liveset** (song
   page) or **= Song** (section page) inherits; **— empty** leaves the knob idle.

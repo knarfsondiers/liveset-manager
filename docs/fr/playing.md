@@ -97,8 +97,8 @@ macro de morceau et `S` une macro de section.
 16 pads de snapshot par morceau (une grille 4x4 ; changer de morceau change de banque). Un
 snapshot mémorise toutes les valeurs que le norns connaît à cet instant sur les machines du
 setup : celles qu'il a envoyées (réglages de section, macros, montées, rappels précédents) et
-celles qu'il a vues venir des machines (potards tournés). Les machines Elektron ne rapportent
-jamais leur état : un paramètre ni envoyé ni touché n'y figure pas. Les valeurs des macros
+celles qu'il a vues venir des machines (potards tournés). Les machines ne rapportent pas
+leur état : un paramètre ni envoyé ni touché n'y figure pas. Les valeurs des macros
 sont mémorisées aussi. Les **mutes** ne le sont que si *Mémoriser avec les mutes* est actif au
 moment de mémoriser (le pad affiche alors `· M`). Une machine qui recharge son kit au
 changement de pattern oublie ce qu'on savait d'elle (même règle que TEMP).
@@ -150,7 +150,7 @@ exacte, déduite de votre geste, ou encore une seule valeur vue (tournez encore 
 soit juste).
 
 Vos machines doivent envoyer leurs CC quand vous tournez leurs potards (voir
-[Profils de machines](devices.md#exemple-elektron-digitakt-ii-et-digitone)).
+[Profils de machines](devices.md#exemple--une-boîte-à-rythmes-et-un-synthé)).
 
 ## Montées
 

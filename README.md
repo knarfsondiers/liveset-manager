@@ -6,7 +6,7 @@ Plan your set in a web editor — songs, sections, which pattern each device pla
 
 **Documentation: [`docs/`](docs/README.md)** — *[en français](docs/fr/README.md)*.
 
-Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. The library starts empty: you describe the instruments you own (the Digitakt II and Digitone settings measured on stage are in [the docs](docs/devices.md#example-elektron-digitakt-ii-and-digitone)); the CC map of other instruments can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
+Nothing is tied to one brand: every device is described by a profile (pattern format, track layout, mute CC, CC map), edited on the **Devices** page. The library starts empty: you describe the instruments you own ([an example](docs/devices.md#example-a-drum-machine-and-a-synth)); their CC map can be imported from [midi.guide](https://midi.guide) (CC BY-SA 4.0), fetched by the browser.
 
 - **Devices** — the library of profiles, shared by every Liveset.
 - **Setup** — a rig: which devices it uses, in which order, and which one is the clock master. A setup never set up uses the whole library.
@@ -15,11 +15,11 @@ Nothing is tied to one brand: every device is described by a profile (pattern fo
 - **Build-ups** — a section that ramps macros or parameters over 4 to 32 bars, can stop the devices for a few bars (norns counts the silence on its own clock), then drops into the section you choose.
 - **TEMP** — a controller button: norns catches the value each parameter had before you turned it, and brings them all back on the second press.
 - **Snapshots** — 16 pads per song storing every value norns knows on the devices (and the macros, optionally the mutes); recalled at once, on the grid, or morphed over 1 to 16 bars.
-- **Controllers** — buttons that launch sections, cut mix groups and toggle TEMP, knobs for the 16 macro slots, with starting points for Roto-Control, Oxi E16, Midi Fighter Twister and Launch Control XL (also learnable on norns).
+- **Controllers** — buttons that launch sections, cut mix groups and toggle TEMP, knobs for the 16 macro slots, with a standard map any programmable controller can send (also learnable on norns).
 
 The **Guide** page of the editor draws all of this.
 
-> Status: in use on stage with norns (Digitakt II + Digitone). The desktop app is new: tried on macOS with virtual devices, Windows and Linux builds not tried yet.
+> Status: in use on stage with norns. The desktop app is new: tried on macOS with virtual devices, Windows and Linux builds not tried yet.
 
 ## Licence
 

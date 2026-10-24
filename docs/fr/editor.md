@@ -101,7 +101,7 @@ Trois niveaux, trois pages : celle du Liveset (depuis la page du Liveset), celle
 ligne de section). Les slots se superposent : un morceau surcharge les slots du Liveset qu'il
 règle, une section ceux du morceau.
 
-- **Slots** : 16 slots, deux rangées de 8 (deux pages d'un Roto-Control, une d'un E16). Chaque
+- **Slots** : 16 slots, deux rangées de 8. Chaque
   slot affiche le nom de sa macro et d'où elle vient : Liveset (couleur des instrus), morceau
   (couleur des drums, jaune) ou section (couleur de la basse). Un slot laissé sur **= Liveset**
   (page du morceau) ou **= Morceau** (page de la section) hérite ; **— vide** laisse le potard

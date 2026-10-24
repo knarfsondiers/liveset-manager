@@ -7,9 +7,9 @@ choisissent les leurs dans cette bibliothèque.
 
 | Champ | Ce que c'est |
 |---|---|
-| **Nom court (identifiant)** | Jusqu'à 8 lettres ou chiffres (`DT`, `DN`, `RTM`). Affiché sur les façades, les patterns et l'écran du norns. Ne peut plus changer ensuite. |
+| **Nom court (identifiant)** | Jusqu'à 8 lettres ou chiffres (`DRM`, `SYN`, `BASS`). Affiché sur les façades, les patterns et l'écran du norns. Ne peut plus changer ensuite. |
 | **Nom** | Le nom complet. |
-| **Port MIDI** | Une partie du nom de port que montre le norns (ou l'ordinateur), par ex. `Digitakt II`. Les ports vus à l'instant sont listés sous le champ. |
+| **Port MIDI** | Une partie du nom de port que montre le norns (ou l'ordinateur), par ex. le nom du modèle. Les ports vus à l'instant sont listés sous le champ. |
 | **Pistes** | Nombre de pistes, et **pistes par rangée** pour disposer la façade comme sur la machine (2 rangées de 8 → 8). Un aperçu est dessiné. |
 | **Canaux** | *Un canal par piste* (piste 1 sur le canal 1, piste 2 sur le canal 2…) ou *un seul canal* pour toute la machine. |
 | **Horloge** | Maître, suit l'horloge ou sans horloge : le rôle par défaut ; chaque setup peut le changer. |
@@ -28,41 +28,23 @@ internet sur l'ordinateur qui affiche le navigateur, pas sur le norns.
 midi.guide donne les CC, pas la façade : après un import, vérifiez le nombre de pistes, les
 pistes par rangée et les canaux MIDI sur la machine.
 
-## Exemple Elektron Digitakt II et Digitone
+## Exemple : une boîte à rythmes et un synthé
 
-Deux profils joués sur scène, avec les réglages des machines qui ont servi à les mesurer
-(SETTINGS > MIDI CONFIG). Ils ne sont pas fournis avec l'app : décrivez-les sur la page
-Machines avec les valeurs ci-dessous. Ici le Digitakt II est maître d'horloge et le Digitone suit le
-norns en USB : aucun câble DIN.
+Une boîte à rythmes maître d'horloge et un synthé qui la suit, tous deux en USB, sans câble
+DIN. Ce que disent leurs profils, et ce qu'il faut régler sur les machines (les noms changent
+d'un fabricant à l'autre) :
 
-**Digitakt II (maître d'horloge)**
-
-- SYNC : clock send activé, transport send activé (et transport receive activé, pour les
-  stops de montée), program change receive activé, program change send activé (l'écho).
-- PORT CONFIG : input from et output to sur MIDI+USB, parameter output = CC, encoder et mute
-  destination = INT + EXT, receive CC/NRPN activé, output channel = track channel (sinon les
-  potards n'envoient rien).
-- CHANNELS : pistes 1–15 sur les canaux 1–15, piste 16 sur OFF, auto channel sur OFF,
-  program change in et out channel = 16. Avec le program change in channel sur AUTO et
-  l'auto channel sur OFF, aucun program change n'est reçu.
-
-**Digitone (suit l'horloge)**
-
-- SYSTEM > USB CONFIG = USB MIDI sur le norns (en mode Overbridge, le norns ne voit pas de port
-  MIDI). Dans l'app de bureau sur Mac, Overbridge marche aussi, tant qu'Overbridge Engine tourne :
-  il donne à la machine ses ports MIDI (mêmes noms).
-- SYNC : clock receive activé, transport receive activé, program change receive et send
-  activés, clock send et transport send désactivés.
-- PORT CONFIG : input et output en USB, output channel = track channel, parameter output =
-  CC, encoder et mute destination = INT + EXT, receive CC/NRPN activé.
-- CHANNELS : pistes 1–4 sur les canaux 1–4, auto channel sur OFF, program change in et out
-  channel = 16.
-
-Sur les deux : mutes par le CC 94 (1 = muet, 0 = joue), patterns par program change sur le
-canal 16, écho environ un demi-temps avant la bascule. Utilisez le mute global de piste, pas
-le pattern mute (le CC 110 du Digitakt II s'enregistre dans le pattern ; sur le Digitone
-c'est une destination de LFO). **Après tout réglage MIDI, sauvegardez le projet sur la
-machine.**
+- **Boîte à rythmes (`DRM`, maître d'horloge)** : envoie horloge et transport ; reçoit les
+  program changes sur son canal de pattern et les renvoie juste avant de changer (*Écho*) ;
+  coupe ses pistes par CC ; un canal par piste.
+- **Synthé (`SYN`, suit l'horloge)** : reçoit horloge, transport et program changes sur son
+  canal de pattern ; un canal par piste.
+- **Sur les deux** : le canal de pattern n'est pas un des canaux de pistes (ici le canal 16) ;
+  les potards envoient leurs CC sur le canal de la piste (sinon TEMP et les snapshots ne les
+  voient jamais) ; coupez la piste globalement plutôt que dans le pattern, quand la machine
+  propose les deux (un mute de pattern s'enregistre dans le pattern). **Après tout réglage
+  MIDI, sauvegardez le projet sur la machine** : certaines oublient les réglages non
+  sauvegardés.
 
 ## Câblage MIDI d'un setup
 
@@ -71,9 +53,9 @@ MIDI** de la page du setup :
 
 - **Machines** : chaque machine du setup est *en USB* (le norns ou l'ordinateur la voit) ou
   pas. Ajoutez aussi les **machines sans profil** qui sont dans le circuit sans être pilotées
-  (un effet qui suit l'horloge, par ex. un Torso S-4), et cochez *renvoie son entrée* si elle
+  (un effet qui suit l'horloge), et cochez *renvoie son entrée* si elle
   recopie son MIDI IN sur son MIDI OUT (soft thru). Le même réglage existe dans un profil.
-- **Câbles DIN** : `DT OUT → DN MIDI IN`, `DT THRU → S-4 MIDI IN`… Une prise ne prend qu'un
+- **Câbles DIN** : `DRM OUT → SYN MIDI IN`, `DRM THRU → FX MIDI IN`… Une prise ne prend qu'un
   câble.
 
 Un OUT porte ce que la machine envoie (et ce qu'elle reçoit, si elle a un soft thru). Un THRU
@@ -86,8 +68,8 @@ de port. Le schéma et la liste sous le schéma signalent :
   machine qui plante au lancement de la lecture ;
 - **un THRU qui ne transmet rien**, parce que rien n'entre sur le MIDI IN de sa machine ;
 - **les canaux qui se marchent dessus** : un câble DIN porte aussi les CC des potards et les
-  program changes. Un Digitakt II sur le MIDI IN d'un Digitone bouge les pistes 1–4 du
-  Digitone et lui change de pattern sur le canal 16 ;
+  program changes. Une boîte à rythmes sur le MIDI IN d'un synthé bouge les pistes du synthé
+  qui partagent ses canaux, et lui change de pattern s'ils partagent le canal de pattern ;
 - **deux machines sur un même port USB** : seule la première est connectée ;
 - **une machine qui ne reçoit pas l'horloge**, ou qui la reçoit alors qu'elle n'en veut pas.
 
