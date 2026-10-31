@@ -73,8 +73,9 @@ Une ligne par section. Sur chaque ligne :
 - le **✕** en haut à droite : supprimer la section (demande confirmation ; une montée qui y
   dropait perd sa cible) ;
 - le **nom** : cliquez-le pour ouvrir le dialogue de la section ;
-- un champ **pattern** par machine : vide veut dire *idem* ; le format vient du profil de la
-  machine (par ex. `A01`–`H16`) ;
+- un champ **pattern** par machine : vide, la machine garde le pattern qu'elle joue ; le champ
+  affiche le format attendu, qui vient du profil de la machine (par ex. `A01–H16` ou `1–128`).
+  Une saisie hors format passe en rouge, n'est pas enregistrée, et la ligne dit pourquoi ;
 - les **pads** : cliquez pour allumer (active) ou couper une piste dans cette section ;
 - **Dupliquer** : une copie juste après, avec ses patterns, ses pads, ses réglages, ses
   macros et sa montée ;

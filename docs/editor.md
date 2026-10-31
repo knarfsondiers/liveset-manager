@@ -69,8 +69,9 @@ One row per section. On each row:
 - the **✕** at the top right: delete the section (asks for confirmation; a build-up that
   dropped into it loses its target);
 - the **name**: click it to open the section dialog;
-- one **pattern** field per device: empty means *same* as before; the format comes from
-  the device profile (e.g. `A01`–`H16`);
+- one **pattern** field per device: empty, the device keeps the pattern it plays; the field
+  shows the expected format, which comes from the device profile (e.g. `A01–H16` or `1–128`).
+  An entry outside the format turns red, is not saved, and the row says why;
 - the **pads**: click to light (active) or mute a track in this section;
 - **Duplicate**: a copy right after, with its patterns, pads, settings, macros and build-up;
 - **Macros**: the section's macros and slot overrides.

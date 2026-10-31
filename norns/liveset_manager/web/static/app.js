@@ -944,17 +944,22 @@ function sectionRow(song, sec, i, devices) {
   const patterns = devices.filter((d) => inSetup.has(d) && hasPatterns(dev(d))).map((d) => {
     const fmt = patternFormat(dev(d));
     const v = (sec.patterns || {})[d] || "";
+    // empty = the machine keeps the pattern it plays; the placeholder gives the format to type,
+    // and a refused entry says so in the row (it is not saved)
+    const name = dev(d).name || d;
+    const err = h("span", { class: "pat-err", role: "alert" });
     return h("label", { class: "pat" }, h("span", {}, d),
       h("input", { class: "pattern" + (v ? "" : " empty"), type: "text", value: v, maxlength: 5,
-        placeholder: t("song.pattern.unchanged"), "aria-label": t("song.pattern") + " " + d + " — " + sec.name,
-        title: t("song.pattern.invalid", { device: dev(d).name || d, format: fmt.label }),
+        placeholder: fmt.label, "aria-label": t("song.pattern") + " " + d + " — " + sec.name,
+        title: t("song.pattern.hint", { device: name, format: fmt.label }),
         oninput: (e) => {
           const s = e.target.value.trim().toUpperCase();
           const ok = !s || fmt.valid(s);
           e.target.classList.toggle("bad", !ok);
           e.target.classList.toggle("empty", !s);
+          err.textContent = ok ? "" : t("song.pattern.invalid", { device: name, format: fmt.label });
           if (ok) { sec.patterns = sec.patterns || {}; if (s) sec.patterns[d] = s; else delete sec.patterns[d]; touch(); }
-        } }));
+        } }), err);
   });
 
   const plates = devices.map((d) => {

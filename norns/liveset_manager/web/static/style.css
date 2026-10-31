@@ -181,6 +181,9 @@ textarea { width: 100%; min-height: 64px; resize: vertical; line-height: 1.35; }
 .pat input.pattern::placeholder { color: var(--ink-soft); font-weight: 500; text-transform: none; letter-spacing: 0; }
 .pat input.pattern.empty { background: transparent; color: var(--ink); border-color: var(--plate-edge); }
 .pat input.pattern.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pat input.pattern::placeholder { font-size: 11px; }
+.pat-err { color: var(--danger); font-weight: 600; font-size: 12px; }
+.pat-err:empty { display: none; }
 
 .mini { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
 .mini-name { font-size: 13px; font-weight: 700; color: var(--ink-soft); padding-top: 9px; min-width: 22px; }

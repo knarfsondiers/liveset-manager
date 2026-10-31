@@ -185,8 +185,8 @@ window.I18N = {
     "song.entry": "entry",
     "song.exit": "exit",
     "song.newsection": "Section {n}",
-    "song.pattern.unchanged": "same",
-    "song.pattern.invalid": "Pattern not valid for {device}: use {format}.",
+    "song.pattern.hint": "Empty: {device} keeps the pattern it plays. Type a pattern ({format}) to change it at this section.",
+    "song.pattern.invalid": "Not saved: {device} takes {format}.",
     "song.notfound": "This song no longer exists in the Liveset.",
 
     "track.title": "Track",
@@ -875,8 +875,8 @@ window.I18N = {
     "song.entry": "entrée",
     "song.exit": "sortie",
     "song.newsection": "Section {n}",
-    "song.pattern.unchanged": "idem",
-    "song.pattern.invalid": "Pattern invalide pour {device} : format {format}.",
+    "song.pattern.hint": "Vide : {device} garde le pattern qu'elle joue. Tape un pattern ({format}) pour en changer à cette section.",
+    "song.pattern.invalid": "Non enregistré : {device} attend {format}.",
     "song.notfound": "Ce morceau n'existe plus dans le Liveset.",
 
     "track.title": "Piste",
