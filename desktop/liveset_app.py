@@ -53,10 +53,11 @@ def app_home():
 
 def main():
     # a windowed app on Windows has no console: sys.stdout and sys.stderr are None there,
-    # and any write to them would raise
+    # and any write to them would raise. LIVESET_LOG names a file to read them in.
+    log = os.environ.get("LIVESET_LOG")
     for name in ("stdout", "stderr"):
-        if getattr(sys, name) is None:
-            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+        if log or getattr(sys, name) is None:
+            setattr(sys, name, open(log or os.devnull, "a", encoding="utf-8", buffering=1))
     home = app_home()
     data = os.path.join(home, "liveset")
     os.makedirs(data, exist_ok=True)

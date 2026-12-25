@@ -290,6 +290,31 @@ class HostTable:
         self.set_clock_port, self.set_clock_source = e.set_clock_port, e.set_clock_source
         self.on_relay = e.on_relay
 
+    @staticmethod
+    def read_file(path):
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                return f.read()
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def write_file(path, text):
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+            return True
+        except (OSError, ValueError):
+            return False
+
+    @staticmethod
+    def rename(src, dst):
+        try:
+            os.replace(src, dst)
+            return True
+        except OSError:
+            return False
+
 
 def to_py(v):
     """Lua table -> dict / list (1..n keys) for JSON."""

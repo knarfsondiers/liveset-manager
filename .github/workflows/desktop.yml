@@ -37,7 +37,12 @@ jobs:
         run: desktop/build.sh
       - name: Start the app
         shell: bash
-        run: python desktop/tools/test_app.py ${{ runner.os == 'Windows' && '--keep' || '' }}
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          PY=desktop/.venv/bin/python; [ -x "$PY" ] || PY=desktop/.venv/Scripts/python
+          "$PY" desktop/tools/test_files.py
+          python desktop/tools/test_app.py ${{ runner.os == 'Windows' && '--keep' || '' }}
       - name: Screenshots (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

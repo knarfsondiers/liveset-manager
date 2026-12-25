@@ -11,10 +11,49 @@ local host = ...
 local h_now, h_beats, h_beat_sec, h_running = host.now, host.beats, host.beat_sec, host.running
 local h_late, h_send, h_scandir = host.late, host.send, host.scandir
 local h_clock_port, h_clock_source, h_relay = host.set_clock_port, host.set_clock_source, host.on_relay
+local h_read, h_write, h_rename = host.read_file, host.write_file, host.rename
 local code_dir, data_dir = host.code_dir, host.data_dir
 host = nil
 
 _path = { code = code_dir, data = data_dir }
+
+-- ---------- files ----------
+-- Read and written by Python: on Windows, Lua's own functions cannot open a path with an
+-- accent, nor rename over an existing file. Only what the player uses.
+local File = {}
+File.__index = File
+function File:read(what)
+  if what == "*a" then
+    local s = self.text:sub(self.at)
+    self.at = #self.text + 1
+    return s
+  end
+  if self.at > #self.text then return nil end
+  local stop = self.text:find("\n", self.at, true) or #self.text + 1      -- "*l": one line
+  local s = self.text:sub(self.at, stop - 1)
+  self.at = stop + 1
+  return s
+end
+function File:write(...)
+  for _, s in ipairs({ ... }) do self.out[#self.out + 1] = tostring(s) end
+  return self
+end
+function File:close()
+  if self.out then return h_write(self.path, table.concat(self.out)) end
+  return true
+end
+
+function io.open(path, mode)
+  if mode and mode:find("w", 1, true) then return setmetatable({ path = path, out = {} }, File) end
+  local text = h_read(path)
+  if not text then return nil, path .. ": cannot open" end
+  return setmetatable({ text = text, at = 1 }, File)
+end
+function os.rename(from, to) return h_rename(from, to) or nil end
+function dofile(path)
+  local text = h_read(path) or error("cannot open " .. path)
+  return assert(load(text, "@" .. path))()
+end
 
 function include(name)
   return dofile(_path.code .. name .. ".lua")
