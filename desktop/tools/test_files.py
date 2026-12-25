@@ -32,9 +32,9 @@ lua.execute('''
 local json = include("liveset_manager/lib/json")
 local p = _path.data .. "Fête à Noël.snap"
 assert(json.write(p, { n = 1 }), "first write")
-assert(json.write(p, { n = 2, t = "Été" }), "second write, over the first")
+assert(json.write(p, { n = 2, t = "Été", c = "a\\n\\t\\1\\"b" }), "second write, over the first")
 local v = json.read(p)
-assert(v.n == 2 and v.t == "Été", "read back")
+assert(v.n == 2 and v.t == "Été" and v.c == "a\\n\\t\\1\\"b", "read back")
 local f = io.open(_path.data .. "last.txt", "w")
 f:write("Scène\\n", "Noël\\n") f:close()
 f = io.open(_path.data .. "last.txt", "r")

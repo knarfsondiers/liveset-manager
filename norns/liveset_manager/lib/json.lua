@@ -101,7 +101,7 @@ local function encode(v)
   if ty == "nil" then return "null"
   elseif ty == "boolean" or ty == "number" then return tostring(v)
   elseif ty == "string" then
-    return '"' .. v:gsub('[%c"\\]', function(c)
+    return '"' .. v:gsub('[%z\1-\31"\\]', function(c)
       return ({ ['"'] = '\\"', ['\\'] = '\\\\', ['\n'] = '\\n', ['\t'] = '\\t' })[c]
         or string.format("\\u%04x", c:byte())
     end) .. '"'
