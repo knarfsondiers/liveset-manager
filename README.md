@@ -23,7 +23,7 @@ The **Guide** page of the editor draws all of this.
 >
 > **No support.** It is shared as is, with no warranty, no support and no promise of updates. Test it at home with your own machines before going on stage.
 
-**Download**: [releases](https://github.com/knarfsondiers/liveset-manager/releases) (macOS, Windows, Linux, norns). First developed for norns, then ported to computers and the Raspberry Pi. Played with real devices on norns and macOS; the Windows and Linux builds have not been tried yet.
+**Download**: [releases](https://github.com/knarfsondiers/liveset-manager/releases) (macOS, Windows, Linux, norns). First developed for norns, then ported to computers and the Raspberry Pi. Played with real devices on norns and macOS; the Windows app has been tried on Windows 11, without MIDI devices; the Linux and Intel Mac apps start and load a set on test machines, nothing more so far.
 
 ## Licence
 

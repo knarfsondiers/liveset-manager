@@ -5,8 +5,9 @@ It is the same app: the same player (`norns/liveset_manager/lib/player.lua`, run
 inside Python) and the same editor. Only the norns screen and keys are replaced, by the
 **Live** page.
 
-> Status: played on macOS with real devices. The Windows and Linux builds are produced by the
-> build workflow but not tried yet. Linux from the repository runs on a Raspberry Pi 3 (below),
+> Status: played on macOS with real devices. The Windows app has been
+> tried on Windows 11, without MIDI devices. The Linux and Intel Mac apps start and load a set
+> on test machines, nothing more so far. Linux from the repository runs on a Raspberry Pi 3 (below),
 > tried with virtual devices.
 
 ## Install

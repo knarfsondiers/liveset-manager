@@ -5,8 +5,9 @@ pas de norns. C'est la même app : le même player (`norns/liveset_manager/lib/p
 exécuté en Lua 5.3 dans Python) et le même éditeur. Seuls l'écran et les boutons du norns sont
 remplacés, par la **page Live**.
 
-> État : jouée sur macOS avec de vraies machines. Les versions Windows et Linux sont produites
-> par la construction automatique mais pas encore essayées. Linux depuis le dépôt tourne sur un
+> État : jouée sur macOS avec de vraies machines. L'appli Windows a été
+> essayée sous Windows 11, sans machine MIDI. Les applis Linux et Mac Intel démarrent et
+> chargent un Liveset sur des machines de test, rien de plus pour l'instant. Linux depuis le dépôt tourne sur un
 > Raspberry Pi 3 (plus bas), essayé avec des machines virtuelles.
 
 ## Installer
