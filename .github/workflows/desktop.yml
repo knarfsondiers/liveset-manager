@@ -35,6 +35,30 @@ jobs:
         env:
           PYTHON: python
         run: desktop/build.sh
+      - name: Start the app
+        shell: bash
+        run: python desktop/tools/test_app.py ${{ runner.os == 'Windows' && '--keep' || '' }}
+      - name: Screenshots (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $i.Save("$PWD\shots\window.png")
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          foreach ($p in 'live', 'settings') {
+            Start-Process $edge -Wait -ArgumentList '--headless=new', '--disable-gpu', '--no-first-run', "--user-data-dir=$PWD\edge", '--window-size=1280,800', '--virtual-time-budget=4000', "--screenshot=$PWD\shots\$p.png", "http://localhost:8080/#/$p"
+          }
+          Stop-Process -Name 'Liveset Manager' -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
       # packed here: upload-artifact drops the symlinks and the executable bits of an app
       - name: Pack
         shell: bash
@@ -61,6 +85,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: files
+          pattern: "{macOS,Windows,Linux}*"
           merge-multiple: true
       - name: Draft release
         env:
