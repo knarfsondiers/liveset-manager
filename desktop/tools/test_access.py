@@ -53,6 +53,9 @@ check("create from another local port", 403, body=new("e"), origin="http://local
 check("create from a sandboxed page", 403, body=new("f"), origin="null", **create)
 check("create as a plain form", 415, body=new("g"), ctype="text/plain", **create)
 check("the pages themselves", 200, path="/")
+stderr, sys.stderr = sys.stderr, None              # a windowed app on Windows
+check("read without a console", 200)
+sys.stderr = stderr
 left = sorted(p["name"] for p in server.list_projects())
 if left != ["a", "b", "c"]:
     failed += 1

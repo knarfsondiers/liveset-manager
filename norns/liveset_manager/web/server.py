@@ -487,7 +487,8 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=STATIC, **kw)
 
     def log_message(self, fmt, *args):
-        if (self.path or "").startswith("/api/"):
+        # a windowed app on Windows has no stderr
+        if sys.stderr and (getattr(self, "path", "") or "").startswith("/api/"):
             sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
 
     def end_headers(self):

@@ -52,6 +52,11 @@ def app_home():
 
 
 def main():
+    # a windowed app on Windows has no console: sys.stdout and sys.stderr are None there,
+    # and any write to them would raise
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     home = app_home()
     data = os.path.join(home, "liveset")
     os.makedirs(data, exist_ok=True)
