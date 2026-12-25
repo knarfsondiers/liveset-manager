@@ -1,16 +1,23 @@
-# Builds the desktop app for macOS, Windows and Linux (PyInstaller builds for the
-# system it runs on). Run it from the Actions tab, or push a tag desktop-v*.
+# Builds the desktop app for macOS, Windows and Linux (PyInstaller builds for the system it
+# runs on). From the Actions tab: builds only. A tag desktop-v*: also a DRAFT release with
+# one file per system and the norns script, to publish by hand.
 name: desktop app
 on:
   workflow_dispatch:
   push:
     tags: ["desktop-v*"]
+permissions:
+  contents: read
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        include:
+          - { os: macos-latest, name: macOS-Apple-Silicon }
+          - { os: macos-15-intel, name: macOS-Intel }
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-latest, name: Linux }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -20,12 +27,48 @@ jobs:
       - name: ALSA and Tk (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libjack-jackd2-dev python3-tk
+      - name: Who can use the API
+        shell: bash
+        run: python desktop/tools/test_access.py
       - name: Build
         shell: bash
         env:
           PYTHON: python
         run: desktop/build.sh
+      # packed here: upload-artifact drops the symlinks and the executable bits of an app
+      - name: Pack
+        shell: bash
+        run: |
+          OUT="$PWD/Liveset-Manager-$(tr -d '[:space:]' < norns/liveset_manager/VERSION)-${{ matrix.name }}"
+          cd desktop/dist
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent "Liveset Manager.app" "$OUT.zip" ;;
+            Windows) 7z a "$OUT.zip" "Liveset Manager" ;;
+            Linux) tar czf "$OUT.tar.gz" "Liveset Manager" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
-          name: liveset-manager-${{ runner.os }}
-          path: desktop/dist/
+          name: ${{ matrix.name }}
+          path: Liveset-Manager-*
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(tr -d '[:space:]' < norns/liveset_manager/VERSION)
+          (cd norns && zip -qr "../files/Liveset-Manager-$V-norns.zip" liveset_manager)
+          printf '%s\n' "Built with massive AI assistance. Shared as is: no warranty, no support." "" \
+            "macOS blocks the app the first time: System Settings > Privacy & Security > Open Anyway." \
+            "The Windows and Linux builds have not been tried yet." "norns: unzip into dust/code." > notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --draft --title "Liveset Manager $V" --notes-file notes.md

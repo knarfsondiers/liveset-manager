@@ -5,15 +5,17 @@ It is the same app: the same player (`norns/liveset_manager/lib/player.lua`, run
 inside Python) and the same editor. Only the norns screen and keys are replaced, by the
 **Live** page.
 
-> Status: the macOS build has been tried with virtual devices; the Windows and Linux builds
-> are produced by the build workflow but not tried yet. Linux from the repository runs on a
-> Raspberry Pi 3 (below).
+> Status: played on macOS with real devices. The Windows and Linux builds are produced by the
+> build workflow but not tried yet. Linux from the repository runs on a Raspberry Pi 3 (below),
+> tried with virtual devices.
 
 ## Install
 
-- **Packaged app**: download it from the repository's *desktop app* build (Actions tab),
-  and open *Liveset Manager*. macOS: the app is not signed yet — the first time,
-  right-click > Open.
+- **Packaged app**: download the file for your system from the [releases](https://github.com/knarfsondiers/liveset-manager/releases), unpack it and
+  open *Liveset Manager*.
+  - macOS: the app is not notarized by Apple, so macOS blocks it the first time. Open it, close
+    the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
+  - Windows: if SmartScreen shows a warning, click **More info**, then **Run anyway**.
 - **From the repository**: `cd desktop && python3 -m venv .venv && .venv/bin/pip install -r
   requirements.txt && .venv/bin/python liveset_app.py`.
 
@@ -33,21 +35,25 @@ launch.
 
 It is off by default: while it is on, any device on the network can play the set.
 
+The app answers to an IP address, a bare name or a local name (`.local`, `.lan`, `.home`…), and
+only its own pages can control it: another website open in your browser cannot. To reach it by
+another name (a VPN, a domain of your own), list it in `LIVESET_ALLOWED_HOSTS`, separated by commas.
+
 ## A Raspberry Pi without a screen
 
 A Raspberry Pi 3, 4 or 5 runs the app with no screen: the devices on its USB ports, the Live
 page and the editor on an iPad, a phone or a computer, at `http://liveset.local:8080/#/live`.
 
 - **Card**: Raspberry Pi OS Lite 64-bit. On its `bootfs` partition: a cloud-init
-  `user-data` (hostname `liveset`, a user with an SSH key) that unpacks the repository's
-  `norns/` and `desktop/` into `/opt/liveset-manager` and runs `desktop/pi/install-pi.sh`,
+  `user-data` (hostname `liveset`, an account with an SSH key) that unpacks the repository's
+  `norns/` and `desktop/` into `/opt/liveset-manager` and runs `desktop/pi/install-pi.sh [account]`,
   and a `network-config` for the Wi-Fi. At first boot the Pi needs the network
   (`python-rtmidi`, `lupa`): about 5 minutes on a Pi 3.
 - **Service**: `liveset-manager` (systemd), open to the network (`LIVESET_HOST=0.0.0.0`),
   restarted if it stops. Logs: `journalctl -u liveset-manager -f`. Data:
   `~/.local/share/liveset-manager/liveset/`, copied from a Mac or norns as is.
 - **Updates**: `./deploy_pi.sh [label]` from the repository (backup of the code on the Pi,
-  then the files and a restart). `LIVESET_PI` names another host than `knarf@liveset.local`.
+  then the files and a restart). `LIVESET_PI` names another host than `liveset.local` (`account@name`).
 
 Measured on a Pi 3 at 126 BPM with the fake devices running on the Pi itself: 2017 ticks
 relayed out of 2017, steadiness ±0.3 ms (worst 1.2 ms), relay 0.1 ms.
@@ -95,8 +101,9 @@ late. With real USB devices, the Live page's clock report shows your own figures
 ## Build
 
 `desktop/build.sh` builds the app for the system it runs on (PyInstaller). The *desktop
-app* workflow on GitHub builds macOS, Windows and Linux (run it from the Actions tab, or
-push a tag `desktop-v…`).
+app* workflow on GitHub builds macOS, Windows and Linux and prepares
+a draft release with one file for each (push a tag `desktop-v…`; run from the Actions tab, it only
+builds).
 
 ## Trying without instruments
 

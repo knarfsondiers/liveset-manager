@@ -8,7 +8,8 @@ editor, with a **Live** page that replaces the norns screen and keys.
 
 - **Packaged app**: open *Liveset Manager*. A small window shows the devices it sees; the
   Live page and the editor open in the browser. Closing the window quits the app.
-  macOS: the app is not signed yet — the first time, right-click > Open.
+  macOS blocks it the first time (not notarized): System Settings > Privacy & Security >
+  Open Anyway.
 - **From the repository**: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`,
   then `.venv/bin/python liveset_app.py`.
 
@@ -27,7 +28,7 @@ play the set. `LIVESET_HOST=0.0.0.0` does the same from the command line.
 
 The Live page: songs, sections (click to launch), transition (Space: next step, or force
 a step waiting for a device), mix groups, the 16 macro slots, TEMP, build-ups. Escape
-cancels. Controllers work as on norns (Controllers page of the editor).
+cancels. Controllers work as on norns (MIDI Map page of the editor).
 
 The clock master's clock is relayed to the followers straight from the MIDI thread; the
 footer of the Live page reports its steadiness, the relay time and how late the player
@@ -37,7 +38,7 @@ wakes. Measured on a Mac with virtual devices at 126 BPM: steadiness ±0.4 ms, r
 ## Build
 
 `./build.sh` builds for the system it runs on (PyInstaller). The GitHub workflow
-`desktop app` builds the three.
+`desktop app` builds the three and prepares a draft release (tag `desktop-v…`).
 
 ## Try without instruments
 

@@ -1534,7 +1534,7 @@ Player.transition = nil
 
 local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
 
--- the parts of a beat that always come with it (Knarf, 05/10: a kick alone is too thin)
+-- the parts of a beat that always come with it (a kick alone is too thin)
 local GROOVE = { kick = true, hat = true, perc = true }
 
 local function plan(A_live, B, e, harmonic)

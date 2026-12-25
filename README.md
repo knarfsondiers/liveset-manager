@@ -19,13 +19,17 @@ Nothing is tied to one brand: every device is described by a profile (pattern fo
 
 The **Guide** page of the editor draws all of this.
 
-> Status: in use on stage with norns. The desktop app is new: tried on macOS with virtual devices, Windows and Linux builds not tried yet.
+> **Built with massive AI assistance.** I designed Liveset Manager for my own live sets and developed it with an AI, code included.
+>
+> **No support.** It is shared as is, with no warranty, no support and no promise of updates. Test it at home with your own machines before going on stage.
+
+**Download**: [releases](https://github.com/knarfsondiers/liveset-manager/releases) (macOS, Windows, Linux, norns). First developed for norns, then ported to computers and the Raspberry Pi. Played with real devices on norns and macOS; the Windows and Linux builds have not been tried yet.
 
 ## Licence
 
 © 2026 Knarf Sondiers, [GPL-3.0](LICENSE): free to use, change and share; a changed version you distribute stays
 under the same licence, with its source. The Barlow fonts are under the SIL Open Font
-License (`web/static/fonts/OFL.txt`).
+License (`norns/liveset_manager/web/static/fonts/OFL.txt`).
 
 ## Without norns
 
@@ -51,6 +55,8 @@ Data lives in `dust/data/liveset/` (`devices.json` profiles, `categories.json`, 
 
 ## Install
 
+On a computer or a Raspberry Pi: see [Desktop app](docs/desktop.md). On norns:
+
 1. Copy `norns/liveset_manager/` to `dust/code/liveset_manager/` on norns (via SMB, maiden or `rsync`).
 2. Load the **liveset_manager** script on norns: it starts the web editor, and stops it when you leave the script.
 3. Open **http://norns.local:8080** from any browser on the same network.
@@ -60,7 +66,3 @@ To keep the editor up without the script (to prepare a set with another script l
 ## Languages
 
 English by default. The UI is translated in `web/static/i18n.js`; add a language by copying the `en` block.
-
-## Licence
-
-To be decided before public release. The bundled Barlow Semi Condensed font is under the SIL Open Font License (`web/static/fonts/OFL.txt`).

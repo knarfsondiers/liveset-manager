@@ -9,6 +9,7 @@ each category uses, in which order, and which one is the clock master. macros.js
 holds the macro presets, shared by every project.
 Error responses carry a stable "error" code; the client translates it.
 """
+import ipaddress
 import json
 import os
 import re
@@ -32,6 +33,12 @@ lock = Lock()
 # script plays the set and shows it on the norns screen
 LIVE = None
 VALID_NAME = re.compile(r"^[^/\\\x00]{1,80}$")
+# Windows reserves these ("C:" would even leave the data folder)
+WINDOWS_RESERVED = re.compile(r'[<>:"|?*]')
+# names a local network gives its machines; LIVESET_ALLOWED_HOSTS adds others (comma
+# separated: a VPN name, a domain of your own)
+LOCAL_SUFFIXES = (".local", ".localhost", ".lan", ".home", ".internal", ".localdomain", ".home.arpa")
+ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("LIVESET_ALLOWED_HOSTS", "").split(",") if h.strip()}
 VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,8}$")
 CLOCKS = ("master", "follower", "none")
 
@@ -73,8 +80,25 @@ class ApiError(Exception):
         self.status, self.code = status, code
 
 
+def local_host(host):
+    """True when a Host header names this machine as a local network does: an IP address,
+    a bare name, a local suffix. A public domain pointed at a local address (DNS
+    rebinding) is refused."""
+    try:
+        name = (urllib.parse.urlsplit("//" + (host or "")).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return "." not in name or name.endswith(LOCAL_SUFFIXES) or name in ALLOWED_HOSTS
+
+
 def check_name(name):
-    if not name or not VALID_NAME.match(name) or name.startswith("."):
+    if not name or not VALID_NAME.match(name) or name.startswith(".") or (os.name == "nt" and WINDOWS_RESERVED.search(name)):
         raise ApiError(400, "invalid_name")
     return name
 
@@ -468,6 +492,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store" if self.path.startswith("/api/") else "no-cache")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         super().end_headers()
 
     def send(self, status, data=None):
@@ -491,9 +516,22 @@ class Handler(SimpleHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         return u.path, {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
 
+    def check_origin(self):
+        """Only the editor's own pages use the API: any site open in the same browser could
+        otherwise play or delete a set (a form or a fetch sent to localhost)."""
+        host = self.headers.get("Host", "")
+        if not local_host(host):
+            raise ApiError(403, "forbidden_host")
+        origin = self.headers.get("Origin")
+        if origin is not None and urllib.parse.urlsplit(origin).netloc.lower() != host.lower():
+            raise ApiError(403, "forbidden_origin")
+        if int(self.headers.get("Content-Length") or 0) and self.headers.get_content_type() != "application/json":
+            raise ApiError(415, "json_only")
+
     def dispatch(self, method):
         path, query = self.parse()
         try:
+            self.check_origin()
             handler = getattr(self, "%s_%s" % (method, path[len("/api/"):].replace("/", "_")), None)
             if handler is None:
                 raise ApiError(404, "not_found")
