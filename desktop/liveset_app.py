@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -34,7 +35,6 @@ def app_version():
     v, b = read("VERSION") or "?", read("BUILD")
     if not b and not BASE:
         try:
-            import subprocess
             b = subprocess.run(["git", "-C", HERE, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip() + ", source"
         except OSError:
             b = "source"
@@ -155,6 +155,29 @@ class WebServer:
         return ["http://%s:%d/#/live" % (a, self.port) for a in lan_addresses()] if self.lan else []
 
 
+def ui_language(data):
+    """The window's language: the one chosen in the editor, else the system's."""
+    try:
+        with open(os.path.join(data, "settings.json"), encoding="utf-8") as f:
+            chosen = json.load(f).get("language")
+        if chosen:
+            return chosen
+    except (OSError, ValueError, AttributeError):
+        pass
+    lang = os.environ.get("LC_ALL") or os.environ.get("LANG") or ""
+    try:
+        if sys.platform == "darwin":            # an app opened from the Finder has no LANG
+            out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True, timeout=5).stdout
+            lang = out.replace("(", " ").replace('"', " ").split()[0]
+        elif sys.platform == "win32":
+            import ctypes
+            import locale
+            lang = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")
+    except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+        pass
+    return "fr" if lang.lower().startswith("fr") else "en"
+
+
 def control_window(web, engine):
     """A small window: the app has no other one (the pages open in the browser)."""
     import tkinter as tk
@@ -162,7 +185,7 @@ def control_window(web, engine):
     version = app_version()
     root.title("Liveset Manager " + version.split(" ")[0])
     root.resizable(False, False)
-    fr = "fr" in (os.environ.get("LANG", "") + os.environ.get("LC_ALL", "")).lower()
+    fr = ui_language(web.data) == "fr"
     T = (lambda f, e: f) if fr else (lambda f, e: e)
     base = web.local_url()
     tk.Label(root, text="Liveset Manager", font=("Helvetica", 16, "bold")).pack(padx=20, pady=(16, 0))

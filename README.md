@@ -65,4 +65,4 @@ To keep the editor up without the script (to prepare a set with another script l
 
 ## Languages
 
-English by default. The UI is translated in `web/static/i18n.js`; add a language by copying the `en` block.
+The editor opens in the browser's language the first time (English otherwise); the menu changes it. The UI is translated in `web/static/i18n.js`; add a language by copying the `en` block.

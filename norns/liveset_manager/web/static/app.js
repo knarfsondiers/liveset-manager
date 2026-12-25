@@ -2572,7 +2572,12 @@ async function viewSettings() {
 async function start() {
   try {
     const settings = await api("GET", "settings");
-    S.lang = settings.language || "en";
+    S.lang = settings.language;
+    if (!S.lang) {                       // first opening: the browser's language, kept from then on
+      const mine = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2).toLowerCase());
+      S.lang = mine.find((l) => window.I18N[l]) || "en";
+      await api("PUT", "settings", { ...settings, language: S.lang });
+    }
   } catch (e) { /* default */ }
   document.documentElement.lang = S.lang;
   // which version runs (the build says which commit, and when)
