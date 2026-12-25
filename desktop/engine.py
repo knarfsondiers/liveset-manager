@@ -24,7 +24,8 @@ REALTIME = {0xF8, 0xFA, 0xFB, 0xFC}
 # Midi Through too: kept out of the slots, or each port opened shows up as a new device
 # and the 16 slots fill with the app itself (Raspberry Pi, 24/10)
 CLIENT = "Liveset Manager"
-NOT_DEVICES = (CLIENT + ":", "Midi Through:")
+NOT_DEVICES = (CLIENT + ":", "Midi Through:", "Microsoft GS Wavetable Synth", "Microsoft MIDI Mapper")
+REFUSED_RETRY = 5                         # seconds
 ALSA_ADDRESS = re.compile(r" \d+:\d+$")   # "Synth:Synth MIDI 1 20:0"
 
 
@@ -32,6 +33,19 @@ def port_label(name):
     """A port's name without its ALSA address: the numbers change from one plug to the
     next, and a virtual port's input and output sit on two clients (two addresses)."""
     return ALSA_ADDRESS.sub("", name)
+
+
+def port_labels(names, windows=sys.platform == "win32"):
+    """The labels of a list of ports, in the same order. On Windows, rtmidi ends each name
+    with the port's index, which differs between the input and the output of one device
+    ("Synth 0" and "Synth 1"): dropped, and a second identical device becomes "Synth #2"."""
+    if not windows:
+        return [port_label(n) for n in names]
+    out = []
+    for i, n in enumerate(names):
+        n = n[:-len(str(i)) - 1] if n.endswith(" %d" % i) else n
+        out.append(n)
+    return [n if out[:i].count(n) == 0 else "%s #%d" % (n, out[:i].count(n) + 1) for i, n in enumerate(out)]
 
 
 class Engine:
@@ -58,6 +72,7 @@ class Engine:
         self.lateness = collections.deque(maxlen=512)
         self.lua = None
         self.probe = None
+        self.refused = {}                              # port name -> when to try it again
         self.port_lock = threading.Lock()
 
     # ---------- host API for norns_shim.lua ----------
@@ -87,7 +102,15 @@ class Engine:
             return
         msg = [int(b) for b in data if b is not None]
         with self.send_lock:
+            self._write(out, msg)
+
+    @staticmethod
+    def _write(out, msg):
+        """A device unplugged this instant, or a driver that refuses: never stop the player."""
+        try:
             out.send_message(msg)
+        except rtmidi.RtMidiError:
+            pass
 
     def scandir(self, path):
         try:
@@ -113,8 +136,7 @@ class Engine:
         try:
             if self.probe is None:
                 self.probe = (rtmidi.MidiIn(name=CLIENT), rtmidi.MidiOut(name=CLIENT))
-            ins = [port_label(n) for n in self.probe[0].get_ports()]
-            outs = [port_label(n) for n in self.probe[1].get_ports()]
+            ins, outs = port_labels(self.probe[0].get_ports()), port_labels(self.probe[1].get_ports())
         except rtmidi.SystemError:
             return [], [], []
         return sorted(n for n in set(ins) | set(outs) if not n.startswith(NOT_DEVICES)), ins, outs
@@ -122,9 +144,13 @@ class Engine:
     def refresh_ports(self):
         names, ins, outs = self._names()
         gone = [i for i, n in enumerate(self.slots) if n is not None and n not in names]
-        new = [n for n in names if n not in self.slots]
+        for n in [n for n in self.refused if n not in names]:
+            del self.refused[n]
+        # a port that refused to open (Windows: used by another program) is tried again
+        new = [n for n in names if n not in self.slots and time.monotonic() >= self.refused.get(n, 0)]
         if not gone and not (new and None in self.slots):
             return False
+        changed = bool(gone)
         with self.port_lock:                           # the reader never polls a port being changed
             for i in gone:                             # unplugged: free the slot
                 self._close(i + 1)
@@ -132,9 +158,18 @@ class Engine:
             for n in new:                              # plugged: first free slot
                 if None in self.slots:
                     slot = self.slots.index(None) + 1
+                    try:
+                        self._open(slot, n, ins, outs)
+                    except rtmidi.RtMidiError as e:
+                        self._close(slot)
+                        if n not in self.refused:
+                            print("MIDI port refused: %s (%s)" % (n, e), flush=True)
+                        self.refused[n] = time.monotonic() + REFUSED_RETRY
+                        continue
+                    self.refused.pop(n, None)
                     self.slots[slot - 1] = n
-                    self._open(slot, n, ins, outs)
-        return True
+                    changed = True
+        return changed
 
     # MIDI input is polled, never called back. A Python callback runs on CoreMIDI's
     # thread and needs the GIL; opening or closing a port waits for that thread, while
@@ -145,7 +180,10 @@ class Engine:
             with self.port_lock:
                 for slot, i in list(self.ins.items()):
                     while True:
-                        m = i.get_message()
+                        try:
+                            m = i.get_message()
+                        except rtmidi.RtMidiError:
+                            break
                         if not m:
                             break
                         self._on_midi(m, slot)
@@ -166,7 +204,10 @@ class Engine:
         for d in (self.ins, self.outs):
             p = d.pop(slot, None)
             if p is not None:
-                p.close_port()
+                try:
+                    p.close_port()
+                except rtmidi.RtMidiError:
+                    pass
 
     # MIDI reader: the clock is followed and relayed here, everything else queued
     def _on_midi(self, event, slot):
@@ -197,7 +238,7 @@ class Engine:
                 for f in self.followers:
                     o = self.outs.get(f)
                     if o is not None:
-                        o.send_message(msg)
+                        self._write(o, msg)
             if b == 0xF8:
                 self.relay_cost.append(time.perf_counter() - t)
             return
