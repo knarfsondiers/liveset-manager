@@ -100,7 +100,8 @@ enregistrées dans l'éditeur arrivent sur la page Live en une seconde.
 `%APPDATA%\Liveset Manager\liveset\` (Windows), `~/.local/share/liveset-manager/liveset/`
 (Linux). Même organisation que `dust/data/liveset/` sur le norns : un set se copie de l'un à
 l'autre tel quel. `LIVESET_HOME` utilise un autre dossier, `LIVESET_PORT` un autre port
-(8080).
+(8080). Sans cette variable, l'app prend un autre port quand le 8080 n'est pas disponible ; sa
+fenêtre affiche l'adresse.
 
 ## Précision
 

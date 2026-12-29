@@ -92,6 +92,7 @@ the Live page within a second.
 `%APPDATA%\Liveset Manager\liveset\` (Windows), `~/.local/share/liveset-manager/liveset/`
 (Linux). Same layout as `dust/data/liveset/` on norns: a set can be copied from one to the
 other as is. `LIVESET_HOME` uses another folder, `LIVESET_PORT` another port (8080).
+Without it, the app takes another port when 8080 is not available; its window shows the address.
 
 ## Timing
 

@@ -7,6 +7,7 @@ editor, plus a Live page that replaces the norns screen: http://localhost:8080/#
 Data: LIVESET_HOME (default: the app data folder of the system)/liveset/ — the same
 layout as dust/data/liveset/ on norns, so a norns set can be copied over as is.
 """
+import http.client
 import json
 import os
 import shutil
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 
 # packaged app (PyInstaller): everything sits in the bundle; from the repository: ../norns
 BASE = getattr(sys, "_MEIPASS", None)
@@ -69,10 +71,18 @@ def main():
     import server                                # the editor's server, shared with norns
     from engine import Engine
 
+    # a port given by hand, or no screen to show another one: that port or an error
+    ports = [int(os.environ.get("LIVESET_PORT", "8080"))]
+    if not os.environ.get("LIVESET_PORT") and not os.environ.get("LIVESET_NO_BROWSER"):
+        running, ports = find_ports(PORTS)
+        if running:                             # a second player would send everything twice
+            print("already running on port %d" % running, flush=True)
+            webbrowser.open("http://localhost:%d/#/live" % running)
+            return
     engine = Engine(CODE, home)
     engine.start()
     server.LIVE = engine
-    web = WebServer(server, int(os.environ.get("LIVESET_PORT", "8080")), data)
+    web = WebServer(server, ports, data)
     web.start(lan_setting(data))
     print("Liveset Manager %s: %s#/live  (data: %s)" % (app_version(), web.local_url(), data), flush=True)
     if not os.environ.get("LIVESET_NO_BROWSER"):
@@ -129,16 +139,60 @@ def lan_addresses():
     return out
 
 
+# 8080 first. Another program can hold it, and Windows can reserve it (Hyper-V, WSL, Docker:
+# whole blocks of ports, refused with WinError 10013 though nothing listens there): the others
+# are far apart for that reason. 0: any port the system has left.
+PORTS = [8080, 8765, 18080, 28080, 0]
+
+
+def probe(port):
+    """What answers on a port of this computer: "liveset" (this app), "other" or None."""
+    c = http.client.HTTPConnection("localhost", port, timeout=0.5)
+    try:
+        c.connect()
+    except OSError:
+        return None
+    try:
+        c.request("GET", "/api/live")
+        r = c.getresponse()
+        return "liveset" if r.status == 200 and r.getheader("Server", "").startswith("liveset-web") else "other"
+    except (OSError, http.client.HTTPException):
+        return "other"
+    finally:
+        c.close()
+
+
+def find_ports(ports):
+    """(the port where this app already runs, or None; the ports to try). Asked rather than
+    left to bind(): it can accept a port that another program already uses."""
+    fixed = [p for p in ports if p]
+    with ThreadPoolExecutor(len(fixed)) as pool:    # Windows is slow to refuse: all at once
+        found = dict(zip(fixed, pool.map(probe, fixed)))
+    running = next((p for p in fixed if found[p] == "liveset"), None)
+    return running, [p for p in ports if not found.get(p)]
+
+
 class WebServer:
     """The editor's HTTP server, on this computer only or on the local network too."""
-    def __init__(self, server, port, data):
-        self.server, self.port, self.data = server, port, data
+    def __init__(self, server, ports, data):
+        self.server, self.ports, self.data = server, ports, data
+        self.port = ports[0]
         self.httpd, self.lan = None, False
 
     def start(self, lan):
         self.stop()
         self.lan = lan
-        self.httpd = self.server.ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", self.port), self.server.Handler)
+        host = "0.0.0.0" if lan else "127.0.0.1"
+        ports = [self.port] + [p for p in self.ports if p != self.port]     # keep the current one
+        for i, port in enumerate(ports):
+            try:
+                self.httpd = self.server.ThreadingHTTPServer((host, port), self.server.Handler)
+                break
+            except OSError as e:
+                print("port %d refused: %s" % (port, e), flush=True)
+                if i == len(ports) - 1:
+                    raise
+        self.port = self.httpd.server_address[1]
         self.httpd.daemon_threads = True
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
@@ -187,15 +241,14 @@ def control_window(web, engine):
     root.resizable(False, False)
     fr = ui_language(web.data) == "fr"
     T = (lambda f, e: f) if fr else (lambda f, e: e)
-    base = web.local_url()
     tk.Label(root, text="Liveset Manager", font=("Helvetica", 16, "bold")).pack(padx=20, pady=(16, 0))
     tk.Label(root, text="v" + version, fg="#666").pack(padx=20, pady=(0, 4))
     status = tk.Label(root, text="", justify="left")
     status.pack(padx=20, pady=4)
     row = tk.Frame(root)
     row.pack(padx=20, pady=10)
-    tk.Button(row, text=T("Page Live", "Live page"), command=lambda: webbrowser.open(base + "#/live")).pack(side="left", padx=4)
-    tk.Button(row, text=T("Éditeur", "Editor"), command=lambda: webbrowser.open(base + "#/")).pack(side="left", padx=4)
+    tk.Button(row, text=T("Page Live", "Live page"), command=lambda: webbrowser.open(web.local_url() + "#/live")).pack(side="left", padx=4)
+    tk.Button(row, text=T("Éditeur", "Editor"), command=lambda: webbrowser.open(web.local_url() + "#/")).pack(side="left", padx=4)
 
     # an iPad or a phone as the Live screen
     lan = tk.BooleanVar(value=web.lan)
@@ -234,7 +287,8 @@ def control_window(web, engine):
         st = engine.snapshot()
         ports = st.get("ports") or []
         clk = (st.get("clock") or {}).get("source") or T("interne", "internal")
-        status.config(text=T("Machines vues : ", "Devices seen: ") + (", ".join(ports) or "—") + "\n" + T("Horloge : ", "Clock: ") + clk)
+        status.config(text=T("Machines vues : ", "Devices seen: ") + (", ".join(ports) or "—") + "\n" + T("Horloge : ", "Clock: ") + clk
+                      + "\n" + T("Adresse : ", "Address: ") + web.local_url())
         root.after(1000, refresh)
     refresh()
 
