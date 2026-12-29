@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """The port of the editor when 8080 is not available: used by another program, already used
-by this app, or refused by the system. Runs the real server with an empty data folder.
---reserve (Windows, administrator): also reserves a port the way Hyper-V does, WinError
-10013. Exit 1 on a failure."""
+by this app, or refused by the system (on Windows: a real WinError 10013 on 8080). Runs the
+real server with an empty data folder. Exit 1 on a failure."""
 import os
 import socket
-import subprocess
 import sys
 import tempfile
 
@@ -73,20 +71,22 @@ except OSError:
     check("a port given by hand is not replaced", "error", "error")
 server.ThreadingHTTPServer = real
 
-if "--reserve" in sys.argv:
-    netsh = ["netsh", "int", "ipv4"]
-    where = ["excludedportrange", "protocol=tcp", "startport=8080", "numberofports=1"]
-    subprocess.run(netsh + ["add"] + where, check=True)
+if sys.platform == "win32":                         # the real refusal, on the real port
+    # held for itself by another program, without listening: nothing answers, as with a
+    # block reserved by Hyper-V, and bind() gives the same WinError 10013
+    holder = socket.socket()
+    holder.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    holder.bind(("0.0.0.0", 8080))
     try:
-        try:
-            real(("127.0.0.1", 8080), server.Handler).server_close()
-            check("8080 reserved", "accepted", 10013)
-        except OSError as e:
-            check("8080 reserved", e.winerror, 10013)
-        web = app.WebServer(server, app.find_ports(app.PORTS)[1], DATA)
-        web.start(False)
-        check("the app starts all the same", web.port != 8080 and app.probe(web.port), "liveset")
-        web.stop()
-    finally:
-        subprocess.run(netsh + ["delete"] + where, check=True)
+        real(("127.0.0.1", 8080), server.Handler).server_close()
+        check("8080 refused by Windows", "accepted", 10013)
+    except OSError as e:
+        check("8080 refused by Windows", e.winerror, 10013)
+    running, ports = app.find_ports(app.PORTS)
+    check("nothing answers on 8080", (running, ports[0]), (None, 8080))
+    web = app.WebServer(server, ports, DATA)
+    web.start(False)
+    check("the app starts on the next port", (web.port, app.probe(web.port)), (8765, "liveset"))
+    web.stop()
+    holder.close()
 sys.exit(1 if failed else 0)

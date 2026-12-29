@@ -30,9 +30,9 @@ jobs:
       - name: Who can use the API
         shell: bash
         run: python desktop/tools/test_access.py
-      - name: Port 8080 taken, or reserved by Windows
+      - name: Port 8080 taken or refused
         shell: bash
-        run: python desktop/tools/test_web.py ${{ runner.os == 'Windows' && '--reserve' || '' }}
+        run: python desktop/tools/test_web.py
       - name: Build
         shell: bash
         env:
